@@ -1,0 +1,12 @@
+#pragma once
+
+#include <string_view>
+
+namespace planetcapture {
+
+inline constexpr std::string_view kApplicationName = "PlanetCapture";
+inline constexpr std::string_view kApplicationVersion = "@PROJECT_VERSION@";
+inline constexpr int kSessionManifestSchemaVersion = 2;
+inline constexpr int kProfileSchemaVersion = 1;
+
+} // namespace planetcapture

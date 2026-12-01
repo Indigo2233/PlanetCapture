@@ -1,0 +1,87 @@
+{
+	admin 127.0.0.1:2019
+	storage file_system C:/caddy/data
+	log default {
+		output file C:/caddy/logs/runtime.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+{$LIVE_HOST:live.example.org} {
+	tls C:/caddy/certs/bundle.crt C:/caddy/certs/private.key
+
+	# Only these public files are served; never expose Caddy's config/cert root.
+	handle /_site/standby {
+		root * C:/caddy/site
+		rewrite * /offline.html
+		header Cache-Control "no-store"
+		header X-Content-Type-Options nosniff
+		header X-Robots-Tag "noindex, nofollow"
+		file_server
+	}
+
+	# Read-only probe, with an explicit JSON response rather than a cached page.
+	handle /_site/live-status {
+		header Cache-Control "no-store"
+		header Content-Type "application/json; charset=utf-8"
+		reverse_proxy https://127.0.0.1:8767 {
+			method GET
+			rewrite /
+			header_up Host {host}
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 5s
+				tls_trust_pool file C:/caddy/backend-preview.pem
+				tls_server_name localhost
+			}
+			@ready status 200
+			handle_response @ready {
+				respond `{"live":true}` 200
+			}
+			handle_response {
+				respond `{"live":false}` 503
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy https://127.0.0.1:8767 {
+			header_up Host {host}
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 8s
+				tls_trust_pool file C:/caddy/backend-preview.pem
+				tls_server_name localhost
+			}
+			@unavailable status 500 502 503 504
+			handle_response @unavailable {
+				error 503
+			}
+		}
+	}
+
+	# Only gateway/service failures become standby; don't hide auth or 404 errors.
+	handle_errors 500 502 503 504 {
+		@landing {
+			path / /index.html
+			method GET HEAD
+		}
+		handle @landing {
+			root * C:/caddy/site
+			rewrite * /offline.html
+			header Cache-Control "no-store"
+			header X-Content-Type-Options nosniff
+			header X-Robots-Tag "noindex, nofollow"
+			file_server {
+				status 200
+			}
+		}
+		handle {
+			header Cache-Control "no-store"
+			header Content-Type "application/json; charset=utf-8"
+			respond `{"live":false,"message":"直播暂未开启"}` 503
+		}
+	}
+}

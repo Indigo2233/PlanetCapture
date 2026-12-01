@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#080e1b">
+  <title>暂无直播 · 天文观测台</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080e1b;--panel:#101a2b;--line:#27374c;--ink:#ecf2fa;--muted:#9eafc5;--gold:#eacb8b;--blue:#9ec7ef}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 85% 0%,#25425c44,transparent 50%),radial-gradient(ellipse at 0% 80%,#40333525,transparent 45%)}
+    a{color:var(--blue);text-underline-offset:4px}button,input,a{-webkit-tap-highlight-color:transparent}button,a{touch-action:manipulation}button{font:inherit;cursor:pointer}button:disabled{cursor:wait;opacity:.65}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:5px}
+    .wrap{position:relative;max-width:1180px;margin:auto;padding:0 36px}.header{min-height:88px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line)}
+    .brand{font-size:16px;letter-spacing:.12em;font-weight:650}.brand span{display:block;font-size:10px;letter-spacing:.28em;color:var(--muted);font-weight:400}.header-note{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:9px}.dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 15px #eacb8b55;flex-shrink:0}.preview-notice{margin-top:18px;padding:8px 14px;border:1px dashed #7b6c4f;color:var(--gold);font-size:13px;border-radius:8px}
+    .hero{display:grid;grid-template-columns:1.22fr 1fr;gap:30px;align-items:center;padding:56px 0 42px}.eyebrow{font-size:11px;letter-spacing:.24em;color:var(--gold);margin:0 0 20px}.status-pill{display:inline-flex;align-items:center;gap:9px;border:1px solid #655a403f;border-radius:40px;background:#eacb8b08;color:var(--gold);font-size:12px;padding:4px 13px;margin-bottom:18px}h1{font-weight:500;font-size:clamp(30px,3.5vw,46px);line-height:1.35;letter-spacing:.02em;margin:0 0 20px}.intro{color:var(--muted);font-size:15px;max-width:470px;margin:0 0 26px}
+    .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.primary,.secondary{border-radius:8px;padding:10px 19px;text-decoration:none;font-size:14px}.primary{background:var(--gold);color:#1b2331;border:1px solid var(--gold);font-weight:650}.primary:hover{background:#f4d9a7}.secondary{border:1px solid var(--line);color:var(--ink);background:transparent}.secondary:hover{border-color:#60758f}.retry-note{font-size:12px;color:var(--muted);margin:14px 0 0;min-height:22px}.auto{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:var(--muted);width:fit-content}.auto input{accent-color:var(--gold);width:16px;height:16px;margin:0}.schedule{color:#8192aa;font-size:12px;margin-top:18px}
+    .sky{position:relative;aspect-ratio:1.2;max-width:430px;width:100%;justify-self:end}.sky svg{width:100%;height:100%;overflow:visible}.orbit{transform-origin:210px 180px;animation:orbit 120s linear infinite}.sky-caption{position:absolute;bottom:5px;right:0;font-size:10px;letter-spacing:.18em;color:#7a8da6}.star{animation:twinkle 5s ease-in-out infinite}.star:nth-child(2n){animation-delay:-2s}@keyframes orbit{to{transform:rotate(360deg)}}@keyframes twinkle{50%{opacity:.25}}
+    .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}.card{background:linear-gradient(135deg,#142035ba,#0e1828b0);border:1px solid var(--line);border-radius:12px;padding:22px 24px;min-width:0}.label{color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}.label small{color:#7388a3;font-size:10px;letter-spacing:.08em}.clock{font-size:clamp(28px,3.1vw,38px);letter-spacing:.045em;font-variant-numeric:tabular-nums;line-height:1.4;margin-top:12px}.date,.subline{color:var(--muted);font-size:12px;margin:5px 0 0}.wait{color:var(--gold)}.below{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-top:16px}.knowledge{position:relative}.section-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.section-head h2{font-size:13px;font-weight:500;color:var(--muted);margin:0}.pager{display:flex;align-items:center;gap:12px}.pager button{width:30px;height:30px;border:1px solid var(--line);background:transparent;border-radius:50%;color:var(--ink);line-height:1;font-size:16px}.pager span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.fact-title{font-size:21px;font-weight:500;margin:20px 0 9px;line-height:1.5}.fact-body{font-size:14px;color:var(--muted);margin:0;min-height:72px}.source{font-size:11px;display:inline-block;margin-top:15px}.waiting-title{font-size:18px;font-weight:500;margin:0 0 10px}.waiting-body{font-size:13px;color:var(--muted);margin:0}.steps{display:flex;gap:16px;align-items:center;margin-top:22px;font-size:11px;color:#8b9eb7}.steps .current{color:var(--gold)}.steps i{height:1px;flex:1;background:var(--line)}.footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:25px 0 30px;color:#7e91a9;font-size:11px}.footer a{color:#9aacc1}.footer p{margin:0}.noscript{color:var(--gold);font-size:13px}.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+    [hidden]{display:none!important}@media(max-width:760px){.wrap{padding:0 22px}.header{min-height:76px}.hero{padding:35px 0 28px;gap:8px;grid-template-columns:1fr}.sky{display:none}.intro{max-width:none}.grid{grid-template-columns:1fr 1fr}.grid .card:last-child{grid-column:1/-1}.below{grid-template-columns:1fr}.clock{font-size:34px}.card{padding:20px}.footer{align-items:flex-start}.header-note{font-size:11px}.brand{font-size:14px}.brand span{font-size:9px}.fact-body{min-height:0}}@media(max-width:380px){.wrap{padding:0 16px}.grid{grid-template-columns:1fr}.grid .card:last-child{grid-column:auto}.clock{font-size:36px}.header-note{display:none}h1{font-size:29px}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="header">
+    <div class="brand">天文观测台<span>LIVE OBSERVATORY</span></div>
+    <div class="header-note"><span class="dot"></span><span id="headerStatus">候场中 · 不妨抬头看看天空</span></div>
+  </header>
+  <div id="previewNotice" class="preview-notice" hidden>候场页预览 · 不会关闭或影响正在进行的直播，自动跳转已暂停。</div>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <div>
+        <p class="eyebrow">A LITTLE PAUSE UNDER THE STARS</p>
+        <div class="status-pill"><span class="dot"></span><span id="availability">观测直播暂未开启</span></div>
+        <h1 id="headline">现在暂时没有直播</h1>
+        <p class="intro">望远镜也需要一点准备时间。<br>先在这里歇一会儿，看看时间，认识一点宇宙。<br>直播恢复后，这一页会自动带你回到观测画面。</p>
+        <div class="actions"><button class="primary" id="retry" type="button">再检查一次</button><a class="secondary" id="enter" href="/">尝试进入直播</a></div>
+        <p class="retry-note" id="retryStatus" role="status" aria-live="polite">正在检查直播状态…</p>
+        <label class="auto"><input id="autoEnter" type="checkbox" checked>直播恢复时自动进入</label>
+        <p class="schedule">暂无预定开播时间，以观测端实际开启为准。</p>
+        <noscript><p class="noscript">自动检测需要 JavaScript。你仍可点击“尝试进入直播”手动刷新。</p></noscript>
+      </div>
+      <div class="sky" aria-hidden="true">
+        <svg viewBox="0 0 420 360" fill="none">
+          <defs><radialGradient id="glow"><stop stop-color="#dcb974" stop-opacity=".13"/><stop offset="1" stop-color="#dcb974" stop-opacity="0"/></radialGradient><linearGradient id="moon" x1="145" y1="130" x2="266" y2="241" gradientUnits="userSpaceOnUse"><stop stop-color="#e2d3b1"/><stop offset=".5" stop-color="#a9a290"/><stop offset="1" stop-color="#536074"/></linearGradient><clipPath id="disk"><circle cx="210" cy="180" r="73"/></clipPath></defs>
+          <circle cx="210" cy="180" r="172" fill="url(#glow)"/>
+          <circle cx="210" cy="180" r="143" stroke="#8cabc3" stroke-opacity=".17" stroke-dasharray="2 9"/>
+          <ellipse cx="210" cy="180" rx="190" ry="59" transform="rotate(-27 210 180)" stroke="#8cabc3" stroke-opacity=".27"/>
+          <path d="M210 20V340M36 180H384" stroke="#8cabc3" stroke-opacity=".11"/>
+          <g class="orbit"><circle cx="210" cy="37" r="4" fill="#eacb8b"/><circle cx="210" cy="37" r="10" stroke="#eacb8b" stroke-opacity=".25"/></g>
+          <circle cx="210" cy="180" r="73" fill="url(#moon)"/>
+          <g clip-path="url(#disk)" opacity=".35" fill="#4a5362"><ellipse cx="185" cy="160" rx="27" ry="20"/><ellipse cx="225" cy="200" rx="20" ry="32"/><circle cx="185" cy="211" r="12"/><circle cx="240" cy="144" r="14"/><circle cx="165" cy="181" r="6"/><circle cx="256" cy="181" r="9"/></g>
+          <g clip-path="url(#disk)"><ellipse cx="250" cy="179" rx="80" ry="105" fill="#080e1b" opacity=".85"/></g>
+          <circle cx="210" cy="180" r="73" stroke="#d7c29a" stroke-opacity=".35"/>
+          <g fill="#b8d3ed"><circle class="star" cx="70" cy="87" r="1.8"/><circle class="star" cx="322" cy="93" r="1.5"/><circle class="star" cx="354" cy="237" r="2"/><circle class="star" cx="112" cy="288" r="1.5"/><circle class="star" cx="296" cy="295" r="1"/><circle class="star" cx="130" cy="52" r="1"/></g>
+          <path d="M345 122v12m-6-6h12M74 246v10m-5-5h10" stroke="#b8d3ed" stroke-opacity=".55"/>
+        </svg><span class="sky-caption">留一点时间，给下一束星光</span>
+      </div>
+    </section>
+    <section class="grid" aria-label="此刻的时间">
+      <article class="card"><div class="label">北京时间<small>UTC +08:00</small></div><div class="clock" id="beijing">--:--:--</div><p class="date" id="beijingDate">正在读取设备时间</p></article>
+      <article class="card"><div class="label">世界协调时<small>UTC</small></div><div class="clock" id="utc">--:--:--</div><p class="date" id="utcDate">天文记录常用的统一时间</p></article>
+      <article class="card"><div class="label">在这里等了一会儿<small>THIS VISIT</small></div><div class="clock wait" id="elapsed">00:00</div><p class="date" id="nextCheck">每 15 秒自动检查一次直播</p></article>
+    </section>
+    <section class="below">
+      <article class="card knowledge" aria-labelledby="classroom"><div class="section-head"><h2 id="classroom">等候时，认识一点宇宙</h2><div class="pager"><button id="previousFact" type="button" aria-label="上一条科普">‹</button><span id="factIndex">01 / 03</span><button id="nextFact" type="button" aria-label="下一条科普">›</button><button id="pauseFacts" type="button" aria-label="暂停科普轮播" aria-pressed="false">Ⅱ</button></div></div><h3 class="fact-title" id="factTitle">太阳光也需要赶路</h3><p class="fact-body" id="factBody">太阳光到达地球，平均需要约 8 分 20 秒。你此刻看到的太阳，其实是几分钟前的模样。</p><a class="source" id="factSource" href="https://soho.nascom.nasa.gov/explore/faq.html" target="_blank" rel="noopener noreferrer">了解更多 · NASA / SOHO ↗</a></article>
+      <article class="card"><h2 class="waiting-title">不是每一次等待，都要盯着进度条</h2><p class="waiting-body">观测可能受天气、设备准备和观测安排影响。这里不虚构开播倒计时；有画面时，再一起看。</p><div class="steps"><span>设备准备</span><i></i><span class="current">等待观测</span><i></i><span>回到直播</span></div></article>
+    </section>
+  </main>
+  <footer class="footer"><p>天文观测台 · PlanetCapture · 只读展示</p><p>时钟取自你的设备 · 科普来源 <a href="https://science.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA</a></p></footer>
+</div>
+<script>
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const preview = new URLSearchParams(location.search).get('preview') === '1';
+  const enteredAt = performance.now();
+  const interval = 15000;
+  let nextProbe = performance.now();
+  let probing = false;
+  let live = false;
+  let successes = 0;
+  const auto = byId('autoEnter');
+  if (preview) {
+    byId('previewNotice').hidden = false;
+    auto.checked = false;
+  }
+  try { if (!preview && localStorage.getItem('planetcapture-auto-enter') === 'false') auto.checked = false; } catch (_) { }
+  const target = new URL('/', location.href);
+  target.search = location.search;
+  target.searchParams.delete('preview');
+  target.hash = location.hash;
+  byId('enter').href = target.href;
+  function enterLive() {
+    // Reload explicitly when standby was served at the live page's own URL.
+    // Same-URL replacement may be treated as a no-op by embedded browsers.
+    if (target.href === location.href) location.reload();
+    else location.replace(target.href);
+  }
+  auto.addEventListener('change', () => {
+    try { localStorage.setItem('planetcapture-auto-enter', String(auto.checked)); } catch (_) { }
+    if (auto.checked && live && !preview) enterLive();
+  });
+  const timeFormat = zone => new Intl.DateTimeFormat('en-GB', {timeZone:zone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const dateFormat = zone => new Intl.DateTimeFormat('zh-CN', {timeZone:zone,year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  const bjTime = timeFormat('Asia/Shanghai'), utcTime = timeFormat('UTC');
+  const bjDate = dateFormat('Asia/Shanghai'), utcDate = dateFormat('UTC');
+  const pad = number => String(number).padStart(2, '0');
+  function updateClock() {
+    const now = new Date();
+    byId('beijing').textContent = bjTime.format(now);
+    byId('utc').textContent = utcTime.format(now);
+    byId('beijingDate').textContent = bjDate.format(now);
+    byId('utcDate').textContent = utcDate.format(now);
+    const seconds = Math.floor((performance.now() - enteredAt) / 1000);
+    byId('elapsed').textContent = (seconds >= 3600 ? pad(Math.floor(seconds / 3600)) + ':' : '') + pad(Math.floor(seconds / 60) % 60) + ':' + pad(seconds % 60);
+    byId('nextCheck').textContent = probing ? '正在确认观测端是否在线' : live ? '直播已就绪，可以进入画面' : Math.max(0, Math.ceil((nextProbe - performance.now()) / 1000)) + ' 秒后再次检查直播';
+  }
+  async function probe() {
+    if (probing) return;
+    probing = true;
+    byId('retry').disabled = true;
+    byId('retryStatus').textContent = '正在检查直播状态…';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch('/_site/live-status', {cache:'no-store',credentials:'same-origin',signal:controller.signal});
+      const isJson = (response.headers.get('content-type') || '').includes('application/json');
+      const data = isJson ? await response.json() : null;
+      live = response.ok && data !== null && data.live === true;
+      successes = live ? successes + 1 : 0;
+      if (live) {
+        byId('availability').textContent = '观测直播已恢复';
+        byId('headerStatus').textContent = '观测端已上线';
+        byId('retryStatus').textContent = preview ? '直播在线；当前为候场页预览，不会自动跳转。' : auto.checked ? '直播已上线，确认稳定后自动进入…' : '直播已上线，点击“进入直播”即可观看。';
+        byId('enter').textContent = '进入直播';
+        if (auto.checked && !preview && successes >= 2) enterLive();
+      } else {
+        byId('availability').textContent = '观测直播暂未开启';
+        byId('headerStatus').textContent = '候场中 · 不妨抬头看看天空';
+        byId('retryStatus').textContent = '直播暂未开启，稍后会自动再试。';
+        byId('enter').textContent = '尝试进入直播';
+      }
+    } catch (_) {
+      live = false;
+      successes = 0;
+      byId('availability').textContent = '暂时无法连接观测端';
+      byId('retryStatus').textContent = navigator.onLine ? '暂未连接到直播，稍后会自动重试。' : '你的设备似乎已离线，联网后会继续检查。';
+    } finally {
+      clearTimeout(timeout);
+      probing = false;
+      byId('retry').disabled = false;
+      nextProbe = performance.now() + (document.hidden ? 60000 : live ? 2500 : interval);
+      updateClock();
+    }
+  }
+  byId('retry').addEventListener('click', probe);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nextProbe = performance.now(); });
+  window.addEventListener('online', () => { nextProbe = performance.now(); });
+  const facts = [
+    {title:'太阳光也需要赶路',body:'太阳光到达地球，平均需要约 8 分 20 秒。你此刻看到的太阳，其实是几分钟前的模样。',source:'NASA / SOHO',url:'https://soho.nascom.nasa.gov/explore/faq.html'},
+    {title:'月相的一圈，比绕地球一圈更久',body:'月球绕地球一周约需 27.3 天，但从一次新月到下一次新月约需 29.5 天。这是因为地球也在不断绕太阳运行。',source:'NASA · 月相',url:'https://science.nasa.gov/moon/moon-phases/'},
+    {title:'土星的环，不是一整块圆盘',body:'土星光环由无数冰块、岩石和尘埃组成。望远镜里看似连续的光带，其实是大量独立颗粒共同构成的。',source:'NASA · 土星',url:'https://science.nasa.gov/saturn/facts/'}
+  ];
+  let fact = 0, lastFact = performance.now(), paused = false;
+  function showFact(index) {
+    fact = (index + facts.length) % facts.length;
+    const item = facts[fact];
+    byId('factTitle').textContent = item.title;
+    byId('factBody').textContent = item.body;
+    byId('factSource').textContent = '了解更多 · ' + item.source + ' ↗';
+    byId('factSource').href = item.url;
+    byId('factIndex').textContent = pad(fact + 1) + ' / ' + pad(facts.length);
+    lastFact = performance.now();
+  }
+  byId('previousFact').addEventListener('click', () => showFact(fact - 1));
+  byId('nextFact').addEventListener('click', () => showFact(fact + 1));
+  byId('pauseFacts').addEventListener('click', () => {
+    paused = !paused;
+    byId('pauseFacts').setAttribute('aria-pressed', String(paused));
+    byId('pauseFacts').setAttribute('aria-label', paused ? '继续科普轮播' : '暂停科普轮播');
+    byId('pauseFacts').textContent = paused ? '▷' : 'Ⅱ';
+    lastFact = performance.now();
+  });
+  updateClock();
+  showFact(0);
+  probe();
+  setInterval(() => {
+    updateClock();
+    if (!probing && performance.now() >= nextProbe) probe();
+    if (!paused && !document.hidden && performance.now() - lastFact >= 15000) showFact(fact + 1);
+  }, 1000);
+})();
+</script>
+</body>
+</html>

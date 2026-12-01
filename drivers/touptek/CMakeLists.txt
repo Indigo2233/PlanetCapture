@@ -1,0 +1,16 @@
+if(NOT WIN32)
+    message(STATUS "ToupTek driver is currently enabled only for Windows")
+elseif(NOT EXISTS "${PLANETCAPTURE_TOUPTEK_RUNTIME}")
+    message(STATUS "ToupTek runtime not found at ${PLANETCAPTURE_TOUPTEK_RUNTIME}; driver skipped")
+else()
+    add_library(planetcapture_touptek STATIC src/touptek_camera_driver.cpp)
+    target_include_directories(planetcapture_touptek PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(planetcapture_touptek PUBLIC planetcapture_core PRIVATE kernel32)
+    target_compile_features(planetcapture_touptek PUBLIC cxx_std_20)
+    planetcapture_set_warnings(planetcapture_touptek)
+    target_compile_definitions(planetcapture_touptek PRIVATE
+        PLANETCAPTURE_TOUPTEK_DLL=L"${PLANETCAPTURE_TOUPTEK_RUNTIME}")
+    set_property(TARGET planetcapture_touptek PROPERTY
+        PLANETCAPTURE_TOUPTEK_RUNTIME "${PLANETCAPTURE_TOUPTEK_RUNTIME}")
+    message(STATUS "ToupTek/ToupCam camera support enabled")
+endif()
