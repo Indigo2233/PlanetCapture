@@ -2,6 +2,7 @@
 
 #include "planetcapture/core/camera_types.hpp"
 #include "planetcapture/processing/plate_solver.hpp"
+#include "plate_solve_input.hpp"
 
 #include <QWidget>
 #include <QString>
@@ -27,9 +28,7 @@ namespace planetcapture::ui {
 class PlateSolvePanel final : public QWidget {
 public:
     using FrameProvider = std::function<std::optional<Frame>()>;
-    // pixel pitch, global effective focal length, frame width and frame height
-    using OpticsProvider =
-        std::function<std::tuple<double, double, std::uint32_t, std::uint32_t>()>;
+    using OpticsProvider = std::function<SolverOptics()>;
     using MountRead = std::function<void(std::function<void(bool, double, double, const QString&)>)>;
     using MountAction = std::function<void(double, double,
         std::function<void(bool, const QString&)>)>;
@@ -41,6 +40,8 @@ public:
                              QString settingsPrefix = {},
                              bool mountActionsEnabled = true);
     void setFrameProvider(FrameProvider provider);
+    void solveFile(const QString& path, CenterCompletion completion = {});
+    QString solveDirectory() const { return workingDirectory_; }
     void setOpticsProvider(OpticsProvider provider);
     void setMountRead(MountRead reader);
     void setMountSync(MountAction action);
@@ -62,7 +63,7 @@ private:
     void chooseImage();
     void readMountHint();
     void solveCurrent(bool sync, bool reslew);
-    void beginSolve(const QString& sourceImage, bool sync, bool reslew);
+    void beginSolve(const QString& sourceImage, bool sync, bool reslew, bool privateCopy = false);
     void launchAttempt();
     void finishProcess(int exitCode);
     void showResult(bool success, const QString& message);
@@ -81,12 +82,14 @@ private:
     SolutionHandler solutionHandler_;
     DetectedTargetSync detectedTargetSync_;
     CenterCompletion centerCompletion_;
+    CenterCompletion fileCompletion_;
     QString settingsPrefix_;
     bool mountActionsEnabled_{true};
     QComboBox* primarySolver_{};
     QComboBox* fallbackSolver_{};
     QCheckBox* fallbackEnabled_{};
     QLineEdit* astapPath_{};
+    QLineEdit* astapCatalog_{};
     QLineEdit* plateSolve3Path_{};
     QLineEdit* sparseCatalog_{};
     QSpinBox* attempts_{};
@@ -110,6 +113,8 @@ private:
     QLabel* externalConfigurationHint_{};
     QString workingDirectory_;
     QString workingImage_;
+    SolverImageGeometry imageGeometry_;
+    QString astapCatalogDirectory_;
     int currentSolver_{};
     int remainingAttempts_{};
     int effectiveDownsample_{};

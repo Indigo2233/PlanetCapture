@@ -8440,19 +8440,19 @@ void MainWindow::buildInterface()
         return latestProcessedPreviewFrame_;
     });
     plateSolvePanel_->setOpticsProvider([this] {
-        double pixelSize = 0.0;
+        SolverOptics optics;
         try {
             if (camera_ && camera_->isConnected()) {
-                pixelSize = camera_->capabilities().pixelSizeMicrometers *
-                    std::max<std::uint32_t>(1, camera_->settings().binning);
+                optics.nativePitchUm = camera_->capabilities().pixelSizeMicrometers;
+                optics.bin = std::max<std::uint32_t>(1, camera_->settings().binning);
             }
         }
         catch (...) {}
         const auto frame = latestRawPreviewFrame_;
-        return std::tuple<double, double, std::uint32_t, std::uint32_t>{
-            pixelSize, globalFocalLengthMillimeters(),
-            frame ? frame->descriptor.width : 0U,
-            frame ? frame->descriptor.height : 0U};
+        optics.focalMm = globalFocalLengthMillimeters();
+        optics.width = frame ? frame->descriptor.width : 0U;
+        optics.height = frame ? frame->descriptor.height : 0U;
+        return optics;
     });
     plateSolvePanel_->setMountRead([this](auto completion) {
         if (!primaryMountSession_ || !primaryMountSession_->connected()) {

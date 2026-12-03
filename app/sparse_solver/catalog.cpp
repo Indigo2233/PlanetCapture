@@ -28,14 +28,14 @@ bool intersects(const Tangent &hint, int band, int col, double cosRadius) {
 } // namespace
 std::vector<Star> readCatalog(const std::filesystem::path &directory, const Tangent &hint, double radiusDeg) {
     std::string prefix;
-    for (auto p : {"h18", "d50", "d20", "d05", "h17"}) {
+    for (auto p : {"h18", "d80", "d50", "d20", "d05", "h17"}) {
         if (std::filesystem::is_regular_file(directory / tileFile(p, 0, 0))) {
             prefix = p;
             break;
         }
     }
     if (prefix.empty())
-        throw std::runtime_error("Cannot find H18/D50/D20/D05/H17 .1476 star catalog in --catalog directory");
+        throw std::runtime_error("Cannot find H18/D80/D50/D20/D05/H17 .1476 star catalog in --catalog directory");
     const double cosRadius = std::cos(radiusDeg * rad);
     std::vector<Star> stars;
     for (int band = 0; band < int(counts.size()); ++band)

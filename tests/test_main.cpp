@@ -2291,6 +2291,19 @@ void testPlateSolvers()
     }
     const auto astap = buildPlateSolverProcess(
         PlateSolverKind::Astap, "C:/astap/astap_cli.exe", request);
+    {
+        auto narrow = request;
+        narrow.downsample = 0;
+        narrow.catalogDirectory = std::filesystem::path(u8"C:/星库/D80");
+        narrow.imagePath = std::filesystem::path(u8"C:/拍摄/ROI 1.fits");
+        const auto args = buildPlateSolverProcess(PlateSolverKind::Astap, "astap_cli", narrow).arguments;
+        const auto valueOf = [&](std::string_view option) {
+            const auto it = std::find(args.begin(), args.end(), option);
+            return it != args.end() && std::next(it) != args.end() ? *std::next(it) : std::string{};
+        };
+        require(valueOf("-d") == "C:/星库/D80" && valueOf("-z") == "0" &&
+                valueOf("-f") == "C:/拍摄/ROI 1.fits", "ASTAP receives exact UTF-8 paths and native auto sampling");
+    }
     require(astap.resultPath.extension() == ".ini" &&
                 std::find(astap.arguments.begin(), astap.arguments.end(), "-spd") != astap.arguments.end(),
             "ASTAP command and result path");

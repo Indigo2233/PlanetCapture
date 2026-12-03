@@ -344,14 +344,14 @@ public:
             return latestFrame_;
         });
         plateSolvePanel_->setOpticsProvider([this] {
-            double effectivePixelSize = 0.0;
+            SolverOptics optics;
             std::uint32_t width = 0;
             std::uint32_t height = 0;
             try {
                 const auto capabilities = driver_->capabilities();
                 const auto settings = driver_->settings();
-                effectivePixelSize = capabilities.pixelSizeMicrometers *
-                    std::max<std::uint32_t>(1, settings.binning);
+                optics.nativePitchUm = capabilities.pixelSizeMicrometers;
+                optics.bin = std::max<std::uint32_t>(1, settings.binning);
                 width = settings.roi.width;
                 height = settings.roi.height;
             } catch (...) {
@@ -363,8 +363,9 @@ public:
             }
             // Zero focal length leaves the independently saved finder focal
             // length in the auxiliary PlateSolvePanel untouched.
-            return std::tuple<double, double, std::uint32_t, std::uint32_t>{
-                effectivePixelSize, 0.0, width, height};
+            optics.width = width;
+            optics.height = height;
+            return optics;
         });
         plateSolvePanel_->setSolutionHandler([this](const PlateSolveResult& result) {
             auxiliaryPlateSolution_ = result;

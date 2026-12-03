@@ -41,6 +41,8 @@ function(planetcapture_deploy_preview_tls target)
 endfunction()
 
 qt_add_executable(planetcapture
+    plate_solve_input.cpp
+    plate_solve_replay.cpp
     ascom_device_client.cpp
     ascom_device_client.hpp
     ascom_device_session.cpp
@@ -329,3 +331,13 @@ qt_generate_deploy_app_script(
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
 install(SCRIPT ${PLANETCAPTURE_QT_DEPLOY_SCRIPT})
+
+if(PLANETCAPTURE_ASTAP_ROOT)
+    add_custom_target(planetcapture_astap_runtime
+        COMMAND ${CMAKE_COMMAND} "-Dsource=${PLANETCAPTURE_ASTAP_ROOT}"
+                "-Ddest=$<TARGET_FILE_DIR:planetcapture>/astap"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_astap.cmake"
+        COMMENT "Staging the ASTAP CLI and its wide- and narrow-field databases"
+        VERBATIM)
+    add_dependencies(planetcapture planetcapture_astap_runtime)
+endif()

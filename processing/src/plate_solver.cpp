@@ -161,15 +161,15 @@ PlateSolverProcess buildPlateSolverProcess(PlateSolverKind kind,
     PlateSolverProcess process;
     process.executable = executable;
     process.resultPath = request.imagePath;
+    const auto utf8Path = [](const std::filesystem::path& path) {
+        const auto bytes = path.u8string();
+        return std::string(bytes.begin(), bytes.end());
+    };
     if (kind == PlateSolverKind::Sparse) {
         if (!request.hintRightAscensionHours || !request.hintDeclinationDegrees ||
             request.pixelScaleArcseconds <= 0)
             throw std::invalid_argument("Sparse solver requires a pointing hint and pixel scale");
         process.resultPath.replace_extension(".sparse.ini");
-        const auto utf8Path = [](const std::filesystem::path& p) {
-            const auto u = p.u8string();
-            return std::string(u.begin(), u.end());
-        };
         process.arguments = {"--image", utf8Path(request.imagePath), "--output", utf8Path(process.resultPath),
                              "--ra-hours", number(*request.hintRightAscensionHours), "--dec", number(*request.hintDeclinationDegrees),
                              "--scale", number(request.pixelScaleArcseconds), "--radius", number(request.searchRadiusDegrees)};
@@ -188,8 +188,10 @@ PlateSolverProcess buildPlateSolverProcess(PlateSolverKind kind,
         process.resultPath = request.imagePath.parent_path() / resultName;
     }
     if (kind == PlateSolverKind::Astap) {
-        process.arguments = {"-f", request.imagePath.string(), "-r", number(std::max(0.1, request.searchRadiusDegrees)),
+        process.arguments = {"-f", utf8Path(request.imagePath), "-r", number(std::max(0.1, request.searchRadiusDegrees)),
                              "-s", std::to_string(std::max(20, request.maximumStars))};
+        if (!request.catalogDirectory.empty())
+            process.arguments.insert(process.arguments.end(), {"-d", utf8Path(request.catalogDirectory)});
         if (request.fieldHeightDegrees > 0) {
             process.arguments.insert(process.arguments.end(), {"-fov", number(request.fieldHeightDegrees)});
         }
@@ -197,16 +199,14 @@ PlateSolverProcess buildPlateSolverProcess(PlateSolverKind kind,
             process.arguments.insert(process.arguments.end(), {"-ra", number(*request.hintRightAscensionHours),
                 "-spd", number(*request.hintDeclinationDegrees + 90.0)});
         }
-        if (request.downsample > 0) {
-            process.arguments.insert(process.arguments.end(), {"-z", std::to_string(request.downsample)});
-        }
+        process.arguments.insert(process.arguments.end(), {"-z", std::to_string(std::max(0, request.downsample))});
         process.arguments.insert(process.arguments.end(), {"-wcs", "-log"});
     } else {
         if (!request.hintRightAscensionHours || !request.hintDeclinationDegrees ||
             request.fieldWidthDegrees <= 0 || request.fieldHeightDegrees <= 0) {
             throw std::invalid_argument("PlateSolve3 requires RA/Dec and field-of-view hints");
         }
-        process.arguments = {request.imagePath.string(),
+        process.arguments = {utf8Path(request.imagePath),
             number(*request.hintRightAscensionHours * 15.0 / kDegreesPerRadian),
             number(*request.hintDeclinationDegrees / kDegreesPerRadian),
             number(request.fieldWidthDegrees / kDegreesPerRadian),

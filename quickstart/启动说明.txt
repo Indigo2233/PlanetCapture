@@ -1,6 +1,6 @@
 PlanetCapture 快速启动与处理中心 1.1.0
 
-双击本目录的“启动观测工作台.cmd”，或运行 bin\planetcapture_quickstart.exe。
+双击本目录的“启动观测工作台.cmd”进入拍摄软件。快速处理请打开“启动快速处理中心.cmd”，或运行 bin\planetcapture_quickstart.exe。
 无需安装 Python、Qt 或开发环境。不要只复制 exe，请保留完整发布目录。
 
 第一次使用：

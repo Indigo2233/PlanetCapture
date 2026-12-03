@@ -1,5 +1,9 @@
 # Third-party notices
 
+## ASTAP CLI and astrometric databases
+
+The optional Windows astronomy package includes Han Kleijn's unmodified ASTAP CLI 2026.11.01 (Mozilla Public License 2.0). The binary distribution includes the license, provenance, original archive hashes and data credits in `bin/astap/`. The Gaia DR3 / Tycho-2 D80 and D05 databases are distributed separately from PlanetCapture's MIT-licensed source. [ASTAP CLI source](https://github.com/han-k59/astap/tree/main/command-line_version) · [Upstream star databases](https://sourceforge.net/projects/astap-program/files/star_databases/)
+
 ## OpenSSL
 
 The authenticated preview HTTPS runtime bundles dynamically replaceable OpenSSL 3.5.7 libraries and the Qt OpenSSL TLS backend. OpenSSL is distributed under the Apache License 2.0; the package includes `licenses/OpenSSL-LICENSE.txt`. See https://www.openssl.org/ and https://www.openssl.org/source/. The existing locally installed Git-for-Windows runtime is used as the build's DLL source; users do not need a separate OpenSSL installation. No certificate private key is included in the package.

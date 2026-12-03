@@ -52,7 +52,9 @@ QString solverPath(int kind, const QLineEdit* astap, const QLineEdit* plateSolve
 #endif
         return QCoreApplication::applicationDirPath() + name;
     }
-    return kind == static_cast<int>(PlateSolverKind::Astap) ? astap->text() : plateSolve3->text();
+    if (kind == static_cast<int>(PlateSolverKind::Astap))
+        return astap->text().trimmed().isEmpty() ? defaultAstapExecutable() : astap->text().trimmed();
+    return plateSolve3->text();
 }
 
 PlateSolverKind solverKind(int value)
@@ -73,14 +75,12 @@ QString resultSummary(const PlateSolveResult& result)
         .arg(result.matchedStars);
 }
 
-double fieldOfViewDegrees(std::uint32_t pixels, double pixelSizeMicrometers,
-                          double focalLengthMillimeters)
+QString newSolveDirectory()
 {
-    if (pixels == 0 || pixelSizeMicrometers <= 0.0 || focalLengthMillimeters <= 0.0)
-        return 0.0;
-    const auto sensorMillimeters = static_cast<double>(pixels) * pixelSizeMicrometers / 1000.0;
-    return 2.0 * std::atan(sensorMillimeters / (2.0 * focalLengthMillimeters)) *
-        180.0 / std::numbers::pi;
+    auto parent = qEnvironmentVariable("PLANETCAPTURE_TEST_SETTINGS_DIRECTORY");
+    if (parent.isEmpty()) parent = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    return parent + "/PlateSolver/" + QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz-") +
+        QUuid::createUuid().toString(QUuid::Id128).left(8);
 }
 
 double angularSeparationDegrees(double ra1Hours, double dec1Degrees,
@@ -133,7 +133,8 @@ PlateSolvePanel::PlateSolvePanel(QWidget* parent, QString settingsPrefix,
     fallbackSolver_->addItem(tr("少星点解析（需指向提示）"), static_cast<int>(PlateSolverKind::Sparse));
     fallbackEnabled_ = new QCheckBox(tr("主解析失败时启用回退"), solverContent);
     fallbackEnabled_->setChecked(true);
-    astapPath_ = new QLineEdit(QStringLiteral("C:\\astap\\astap_cli.exe"), solverContent);
+    astapPath_ = new QLineEdit(solverContent);
+    astapPath_->setPlaceholderText(QDir::toNativeSeparators(defaultAstapExecutable()));
     plateSolve3Path_ = new QLineEdit(QStringLiteral("D:\\pl\\pl\\PlateSolve3.80.exe"), solverContent);
     // On machines where both user-provided solvers are present, a genuinely
     // independent fallback is more useful than rerunning ASTAP with the same
@@ -147,7 +148,7 @@ PlateSolvePanel::PlateSolvePanel(QWidget* parent, QString settingsPrefix,
     solverLayout->addWidget(new QLabel(QStringLiteral("ASTAP")), 2, 0); solverLayout->addWidget(astapPath_, 2, 1); solverLayout->addWidget(astapBrowse, 2, 2);
     solverLayout->addWidget(new QLabel(QStringLiteral("PlateSolve3")), 3, 0); solverLayout->addWidget(plateSolve3Path_, 3, 1); solverLayout->addWidget(ps3Browse, 3, 2);
     sparseCatalog_ = new QLineEdit(solverContent);
-    sparseCatalog_->setPlaceholderText(tr("默认使用 ASTAP 程序所在目录"));
+    sparseCatalog_->setPlaceholderText(tr("自动使用已安装的星库或随包 D80"));
     auto* catalogBrowse = new QPushButton(tr("浏览…"), solverContent);
     connect(catalogBrowse, &QPushButton::clicked, this, [this] {
         const auto path = QFileDialog::getExistingDirectory(this, tr("选择 .1476 星表目录"), sparseCatalog_->text());
@@ -156,6 +157,16 @@ PlateSolvePanel::PlateSolvePanel(QWidget* parent, QString settingsPrefix,
     solverLayout->addWidget(new QLabel(tr("少星点星表目录")), 4, 0);
     solverLayout->addWidget(sparseCatalog_, 4, 1);
     solverLayout->addWidget(catalogBrowse, 4, 2);
+    astapCatalog_ = new QLineEdit(solverContent);
+    astapCatalog_->setPlaceholderText(tr("自动按视场选择星库；可填写目录覆盖"));
+    auto* astapCatalogBrowse = new QPushButton(tr("浏览…"), solverContent);
+    connect(astapCatalogBrowse, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getExistingDirectory(this, tr("选择 ASTAP 星库目录"), astapCatalog_->text());
+        if (!path.isEmpty()) astapCatalog_->setText(path);
+    });
+    solverLayout->addWidget(new QLabel(tr("ASTAP 星库目录")), 5, 0);
+    solverLayout->addWidget(astapCatalog_, 5, 1);
+    solverLayout->addWidget(astapCatalogBrowse, 5, 2);
     configurationLayout->addWidget(new CollapsibleSection(
         tr("解析器"), solverContent, QStringLiteral("plateSolverSection"),
         settingsPrefix_ + QStringLiteral("/sections/solver"), true,
@@ -201,14 +212,14 @@ PlateSolvePanel::PlateSolvePanel(QWidget* parent, QString settingsPrefix,
         : tr("附加相机/寻星镜独立焦距；按具体镜头保存。"));
     pixelSize_ = new QDoubleSpinBox(opticsContent); pixelSize_->setRange(0.01, 100); pixelSize_->setDecimals(3); pixelSize_->setValue(2.4); pixelSize_->setSuffix(tr(" µm"));
     pixelSize_->setObjectName(QStringLiteral("plateSolvePixelSize"));
-    pixelSize_->setToolTip(tr("连接相机后自动读取；仍可手动改写用于特殊缩放系统。"));
+    pixelSize_->setToolTip(tr("填写相机未合并时的像元尺寸。已连接相机时自动读取原始像元和 Bin，解析时只计入一次合并倍率。"));
     fieldOfView_ = new QLabel(tr("连接相机后计算"), opticsContent);
     raHint_ = new QDoubleSpinBox(opticsContent); raHint_->setRange(0, 24); raHint_->setDecimals(8); raHint_->setWrapping(true); raHint_->setSuffix(tr(" h"));
     decHint_ = new QDoubleSpinBox(opticsContent); decHint_->setRange(-90, 90); decHint_->setDecimals(7); decHint_->setSuffix(QStringLiteral("°"));
     auto* mountHint = new QPushButton(tr("从赤道仪读取坐标"), opticsContent);
     optics->addRow(mountActionsEnabled_ ? tr("全局有效焦距")
                                        : tr("附加镜头焦距"), focalLength_);
-    optics->addRow(tr("相机像元"), pixelSize_);
+    optics->addRow(tr("相机原始像元"), pixelSize_);
     optics->addRow(tr("当前视场"), fieldOfView_); optics->addRow(tr("RA 提示 / 目标"), raHint_);
     optics->addRow(tr("Dec 提示 / 目标"), decHint_); optics->addRow(QString{}, mountHint);
     root->addWidget(new CollapsibleSection(
@@ -274,6 +285,9 @@ PlateSolvePanel::PlateSolvePanel(QWidget* parent, QString settingsPrefix,
         if (error == QProcess::FailedToStart) finishProcess(-1);
     });
     restoreSettings();
+    connect(astapCatalog_, &QLineEdit::textChanged, this, [this] { saveSettings(); });
+    connect(sparseCatalog_, &QLineEdit::textChanged, this, [this] { saveSettings(); });
+    connect(astapPath_, &QLineEdit::textChanged, this, [this] { saveSettings(); });
     restoreLastResult();
 }
 
@@ -347,7 +361,19 @@ void PlateSolvePanel::browseExecutable(QLineEdit* target, const QString& title)
 void PlateSolvePanel::chooseImage()
 {
     const auto path = QFileDialog::getOpenFileName(this, tr("选择待解析图像"), {}, tr("天文图像 (*.fits *.fit *.fts *.xisf *.tif *.tiff *.png *.jpg *.jpeg);;所有文件 (*)"));
-    if (!path.isEmpty()) beginSolve(path, false, false);
+    if (!path.isEmpty()) solveFile(path);
+}
+
+void PlateSolvePanel::solveFile(const QString& path, CenterCompletion completion)
+{
+    if (process_->state() != QProcess::NotRunning || closedLoopActive_) {
+        const auto message = tr("已有解析任务正在运行。");
+        if (completion) completion(false, message);
+        else status_->setText(message);
+        return;
+    }
+    fileCompletion_ = std::move(completion);
+    beginSolve(path, false, false);
 }
 
 void PlateSolvePanel::readMountHint()
@@ -426,8 +452,7 @@ void PlateSolvePanel::solveCurrent(bool sync, bool reslew)
         for (std::size_t i = 0; i < mono->size(); ++i) (*mono)[i] = (*source.data)[i * 3 + 1];
         source.data = std::move(mono); source.descriptor.pixelFormat = PixelFormat::Mono8; source.descriptor.strideBytes = source.descriptor.width;
     }
-    const auto root = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/PlateSolver/") +
-        QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz-")) + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    const auto root = newSolveDirectory();
     QDir{}.mkpath(root);
     try {
         FitsSequenceWriter writer;
@@ -438,7 +463,7 @@ void PlateSolvePanel::solveCurrent(bool sync, bool reslew)
         if (source.data->size() < expected) throw std::runtime_error("Current frame payload is incomplete");
         writer.appendFrame(std::span<const std::byte>(source.data->data(), expected), source.descriptor.utcReceivedAt);
         writer.close();
-        beginSolve(root + QStringLiteral("/current_000001.fits"), sync, reslew);
+        beginSolve(root + QStringLiteral("/current_000001.fits"), sync, reslew, true);
     } catch (const std::exception& error) {
         const auto message = QString::fromUtf8(error.what());
         showResult(false, message);
@@ -446,7 +471,7 @@ void PlateSolvePanel::solveCurrent(bool sync, bool reslew)
     }
 }
 
-void PlateSolvePanel::beginSolve(const QString& sourceImage, bool sync, bool reslew)
+void PlateSolvePanel::beginSolve(const QString& sourceImage, bool sync, bool reslew, bool privateCopy)
 {
     if (process_->state() != QProcess::NotRunning) {
         const auto message = tr("已有解析任务正在运行。");
@@ -454,8 +479,7 @@ void PlateSolvePanel::beginSolve(const QString& sourceImage, bool sync, bool res
         finishClosedLoopFailure(message);
         return;
     }
-    const auto root = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/PlateSolver/") +
-        QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz-")) + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    const auto root = privateCopy ? QFileInfo(sourceImage).absolutePath() : newSolveDirectory();
     QDir{}.mkpath(root);
     const auto destination = root + QLatin1Char('/') + QFileInfo(sourceImage).fileName();
     if (QFileInfo(sourceImage).absoluteFilePath() != QFileInfo(destination).absoluteFilePath() && !QFile::copy(sourceImage, destination)) {
@@ -466,23 +490,21 @@ void PlateSolvePanel::beginSolve(const QString& sourceImage, bool sync, bool res
     }
     workingDirectory_ = root;
     workingImage_ = QFileInfo(sourceImage).absoluteFilePath() == QFileInfo(destination).absoluteFilePath() ? sourceImage : destination;
-    recommendedDownsample_ = 1;
-    if (opticsProvider_) {
-        const auto [pixel, focal, width, height] = opticsProvider_();
-        const auto longestSide = std::max(width, height);
-        if (longestSide > 0) {
-            recommendedDownsample_ = std::clamp(
-                static_cast<int>(std::ceil(static_cast<double>(longestSide) / 1600.0)),
-                1, downsample_->maximum());
-        }
-        if (pixel > 0) pixelSize_->setValue(pixel);
-        if (focal > 0) focalLength_->setValue(focal);
-        const auto fieldW = fieldOfViewDegrees(width, pixelSize_->value(), focalLength_->value());
-        const auto fieldH = fieldOfViewDegrees(height, pixelSize_->value(), focalLength_->value());
-        fieldOfView_->setText(fieldW > 0.0 && fieldH > 0.0
-            ? tr("%1° × %2°（%3 × %4 px）").arg(fieldW, 0, 'f', 3).arg(fieldH, 0, 'f', 3).arg(width).arg(height)
-            : tr("请先连接相机或输入光学参数"));
-    }
+    auto optics = opticsProvider_ ? opticsProvider_() : SolverOptics{};
+    if (optics.nativePitchUm > 0) pixelSize_->setValue(optics.nativePitchUm);
+    else optics.nativePitchUm = pixelSize_->value();
+    if (optics.focalMm > 0) focalLength_->setValue(optics.focalMm);
+    else optics.focalMm = focalLength_->value();
+    imageGeometry_ = solverImageGeometry(workingImage_, optics);
+    const auto [size, sx, sy, fieldW, fieldH] = imageGeometry_;
+    fieldOfView_->setText(fieldW > 0 && fieldH > 0
+        ? tr("%1° × %2°（%3 × %4 px）").arg(fieldW, 0, 'f', 4).arg(fieldH, 0, 'f', 4).arg(size.width()).arg(size.height())
+        : tr("请先连接相机或输入光学参数"));
+    astapCatalogDirectory_ = astapCatalog_->text().trimmed();
+    if (astapCatalogDirectory_.isEmpty())
+        astapCatalogDirectory_ = automaticAstapCatalog(solverPath(static_cast<int>(PlateSolverKind::Astap), astapPath_, plateSolve3Path_), imageGeometry_);
+    recommendedDownsample_ = !astapCatalogDirectory_.isEmpty() && QFileInfo::exists(astapCatalogDirectory_ + "/d80_0101.1476")
+        ? 0 : std::clamp(static_cast<int>(std::ceil(std::max(size.width(), size.height()) / 1600.)), 1, downsample_->maximum());
     currentSolver_ = primarySolver_->currentData().toInt(); remainingAttempts_ = attempts_->value();
     effectiveDownsample_ = downsample_->value() > 0 ? downsample_->value() : recommendedDownsample_;
     attemptedAstapDownsamples_.clear();
@@ -501,31 +523,21 @@ void PlateSolvePanel::launchAttempt()
     PlateSolveRequest request;
     request.imagePath = std::filesystem::path(QDir::toNativeSeparators(workingImage_).toStdWString());
     request.hintRightAscensionHours = raHint_->value(); request.hintDeclinationDegrees = decHint_->value();
-    const auto pixel = pixelSize_->value(), focal = focalLength_->value();
-    request.fieldWidthDegrees = 1.0;
-    if (opticsProvider_) {
-        const auto [ignoredPixel, globalFocal, width, height] = opticsProvider_();
-        static_cast<void>(ignoredPixel);
-        if (globalFocal > 0) {
-            focalLength_->setValue(globalFocal);
-            request.fieldWidthDegrees = fieldOfViewDegrees(width, pixel, globalFocal);
-            request.fieldHeightDegrees = fieldOfViewDegrees(height, pixel, globalFocal);
-        } else {
-            request.fieldWidthDegrees = fieldOfViewDegrees(width, pixel, focal);
-            request.fieldHeightDegrees = fieldOfViewDegrees(height, pixel, focal);
-        }
-    }
+    request.fieldWidthDegrees = imageGeometry_.widthDegrees;
+    request.fieldHeightDegrees = imageGeometry_.heightDegrees;
     if (request.fieldWidthDegrees <= 0) request.fieldWidthDegrees = 1.0;
     if (request.fieldHeightDegrees <= 0) request.fieldHeightDegrees = request.fieldWidthDegrees;
     request.searchRadiusDegrees = searchRadius_->value(); request.downsample = effectiveDownsample_; request.maximumStars = maximumStars_->value();
     request.blind = blind_->isChecked() || fallbackTried_;
+    if (solverKind(currentSolver_) == PlateSolverKind::Astap)
+        request.catalogDirectory = astapCatalogDirectory_.toStdWString();
     if (solverKind(currentSolver_) == PlateSolverKind::Sparse) {
         request.blind = false;
         request.searchRadiusDegrees = sparseRadius_->value();
-        request.pixelScaleArcseconds = 206.264806 * pixel / focal;
+        request.pixelScaleArcseconds = imageGeometry_.scaleX;
         const QString catalog = sparseCatalog_->text().trimmed();
-        if (!catalog.isEmpty() || !astapPath_->text().isEmpty())
-            request.catalogDirectory = (catalog.isEmpty() ? QFileInfo(astapPath_->text()).absolutePath() : catalog).toStdWString();
+        request.catalogDirectory = (catalog.isEmpty() ? defaultSparseCatalog(
+            solverPath(static_cast<int>(PlateSolverKind::Astap), astapPath_, plateSolve3Path_)) : catalog).toStdWString();
         remainingAttempts_ = 1;
     }
     try {
@@ -537,6 +549,10 @@ void PlateSolvePanel::launchAttempt()
             .arg(remainingAttempts_));
         process_->setWorkingDirectory(QFileInfo(executable).absolutePath());
         QStringList arguments; for (const auto& arg : specification.arguments) arguments.push_back(QString::fromStdString(arg));
+        const auto invocation = fieldOfView_->text() + "\n" + QDir::toNativeSeparators(executable) + " " + arguments.join(' ');
+        log_->appendPlainText(invocation);
+        QFile trace(workingDirectory_ + "/invocations.log");
+        if (trace.open(QIODevice::WriteOnly | QIODevice::Append)) trace.write((invocation + '\n').toUtf8());
         process_->setProperty("resultPath", QString::fromStdWString(specification.resultPath.wstring()));
         // A retry reuses the FITS path. Never parse an earlier attempt's
         // result if this invocation exits without writing a new one.
@@ -735,6 +751,8 @@ void PlateSolvePanel::finishProcess(int exitCode)
 void PlateSolvePanel::showResult(bool success, const QString& message)
 {
     status_->setText(message); status_->setStyleSheet(success ? QString{} : QStringLiteral("color:#ff7366;"));
+    auto callback = std::exchange(fileCompletion_, {});
+    if (callback) callback(success, message);
 }
 
 void PlateSolvePanel::finishClosedLoopFailure(const QString& message)
@@ -774,11 +792,13 @@ void PlateSolvePanel::saveSettings() const
     QSettings s; s.beginGroup(settingsPrefix_);
     s.setValue("primary", primarySolver_->currentData()); s.setValue("fallback", fallbackSolver_->currentData());
     s.setValue("sparseCatalog", sparseCatalog_->text());
+    s.setValue("astapCatalog", astapCatalog_->text());
+    s.setValue("astapPathVersion", 2);
     s.setValue("sparseRadius", sparseRadius_->value());
     s.setValue("fallbackEnabled", fallbackEnabled_->isChecked()); s.setValue("astap", astapPath_->text()); s.setValue("ps3", plateSolve3Path_->text());
     s.setValue("attempts", attempts_->value()); s.setValue("timeout", timeoutSeconds_->value()); s.setValue("radius", searchRadius_->value());
     s.setValue("downsample", downsample_->value()); s.setValue("stars", maximumStars_->value());
-    s.setValue("pixelSize", pixelSize_->value()); s.setValue("focalLength", focalLength_->value()); s.setValue("blind", blind_->isChecked());
+    s.setValue("nativePixelSize", pixelSize_->value()); s.setValue("focalLength", focalLength_->value()); s.setValue("blind", blind_->isChecked());
     s.setValue("raHint", raHint_->value()); s.setValue("decHint", decHint_->value());
     s.endGroup();
 }
@@ -787,15 +807,18 @@ void PlateSolvePanel::restoreSettings()
     QSettings s; s.beginGroup(settingsPrefix_);
     const int primaryIndex = primarySolver_->findData(s.value("primary", 0));
     sparseCatalog_->setText(s.value("sparseCatalog").toString());
+    astapCatalog_->setText(s.value("astapCatalog").toString());
     sparseRadius_->setValue(s.value("sparseRadius", 3.0).toDouble());
     const int fallbackIndex = fallbackSolver_->findData(
         s.value("fallback", fallbackSolver_->currentData()));
     primarySolver_->setCurrentIndex(primaryIndex >= 0 ? primaryIndex : 0);
     fallbackSolver_->setCurrentIndex(fallbackIndex >= 0 ? fallbackIndex : 0);
     fallbackEnabled_->setChecked(s.value("fallbackEnabled", true).toBool()); astapPath_->setText(s.value("astap", astapPath_->text()).toString()); plateSolve3Path_->setText(s.value("ps3", plateSolve3Path_->text()).toString());
+    if (!s.contains("astapPathVersion") && QDir::fromNativeSeparators(astapPath_->text()).compare("C:/astap/astap_cli.exe", Qt::CaseInsensitive) == 0)
+        astapPath_->clear();
     attempts_->setValue(s.value("attempts", 2).toInt()); timeoutSeconds_->setValue(s.value("timeout", 90).toInt()); searchRadius_->setValue(s.value("radius", 30).toDouble());
     downsample_->setValue(s.value("downsample", 0).toInt()); maximumStars_->setValue(s.value("stars", 500).toInt());
-    pixelSize_->setValue(s.value("pixelSize", 2.4).toDouble()); focalLength_->setValue(s.value("focalLength", mountActionsEnabled_ ? 1000.0 : 200.0).toDouble()); blind_->setChecked(s.value("blind", false).toBool());
+    pixelSize_->setValue(s.value("nativePixelSize", s.value("pixelSize", 2.4)).toDouble()); focalLength_->setValue(s.value("focalLength", mountActionsEnabled_ ? 1000.0 : 200.0).toDouble()); blind_->setChecked(s.value("blind", false).toBool());
     raHint_->setValue(s.value("raHint", 0.0).toDouble()); decHint_->setValue(s.value("decHint", 0.0).toDouble());
     s.endGroup();
 }

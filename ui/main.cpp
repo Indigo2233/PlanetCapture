@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "plate_solve_replay.hpp"
 #include "preview_access_security.hpp"
 #include "preview_stream_panel.hpp"
 #include <QCheckBox>
@@ -168,6 +169,10 @@ int main(int argc, char* argv[])
     application.setFont(appFont);
 
     const auto arguments = application.arguments();
+    if (arguments.value(1) == "--replay-plate-solve") {
+        if (isolatedSettingsDirectory.isEmpty() || arguments.size() != 4) return 2;
+        return planetcapture::ui::replayPlateSolve(arguments.at(2), arguments.at(3));
+    }
     const int previewAccessSmoke = arguments.indexOf("--preview-access-smoke");
     if (previewAccessSmoke >= 0 && previewAccessSmoke + 1 < arguments.size()) {
         // This entry runs only a synthetic stream, before any real device UI

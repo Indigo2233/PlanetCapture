@@ -12,5 +12,6 @@ add_custom_command(TARGET planetcapture_quickstart POST_BUILD
         "${Qt6_DIR}/../../../plugins/platforms/qwindows.dll"
         $<TARGET_FILE_DIR:planetcapture_quickstart>/platforms VERBATIM)
 install(TARGETS planetcapture_quickstart RUNTIME DESTINATION bin)
-install(FILES START_QUICKSTART.cmd DESTINATION . RENAME "启动观测工作台.cmd")
+install(FILES START_QUICKSTART.cmd DESTINATION . RENAME "启动快速处理中心.cmd")
+install(FILES START_CAPTURE.cmd DESTINATION . RENAME "启动观测工作台.cmd")
 install(FILES "启动说明.txt" DESTINATION .)

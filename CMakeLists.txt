@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     PlanetCapture
-    VERSION 6.7.45
+    VERSION 6.7.46
     DESCRIPTION "High-throughput capture for solar, lunar, and planetary imaging"
     LANGUAGES CXX
 )
@@ -20,6 +20,21 @@ endif()
 
 option(PLANETCAPTURE_BUILD_UI "Build the Qt desktop application when Qt is available" ON)
 option(PLANETCAPTURE_BUILD_TESTS "Build automated tests" ON)
+set(PLANETCAPTURE_ASTAP_ROOT "" CACHE PATH "Optional ASTAP distribution containing astap_cli.exe, D80/, catalog/ (D05), NOTICE.txt and MPL-2.0.txt")
+if(PLANETCAPTURE_ASTAP_ROOT)
+    foreach(pair "D80/d80" "catalog/d05")
+        file(GLOB tiles "${PLANETCAPTURE_ASTAP_ROOT}/${pair}_*.1476")
+        list(LENGTH tiles tile_count)
+        if(NOT tile_count EQUAL 1476)
+            message(FATAL_ERROR "${pair}: expected 1476 ASTAP tiles, found ${tile_count}")
+        endif()
+    endforeach()
+    install(FILES "${PLANETCAPTURE_ASTAP_ROOT}/astap_cli.exe"
+                  "${PLANETCAPTURE_ASTAP_ROOT}/MPL-2.0.txt"
+                  "${PLANETCAPTURE_ASTAP_ROOT}/NOTICE.txt" DESTINATION bin/astap)
+    install(DIRECTORY "${PLANETCAPTURE_ASTAP_ROOT}/D80/" DESTINATION bin/astap/D80 FILES_MATCHING PATTERN "d80_*.1476")
+    install(DIRECTORY "${PLANETCAPTURE_ASTAP_ROOT}/catalog/" DESTINATION bin/astap/D05 FILES_MATCHING PATTERN "d05_*.1476")
+endif()
 option(PLANETCAPTURE_UI_CONSOLE "Build the desktop UI with a console for diagnostics" OFF)
 set(
     PLANETCAPTURE_ZWO_SDK_ROOT
