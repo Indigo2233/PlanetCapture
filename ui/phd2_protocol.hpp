@@ -2,6 +2,8 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QPointF>
+#include <optional>
 
 namespace planetcapture::ui {
 
@@ -30,6 +32,9 @@ public:
     [[nodiscard]] bool settleStarLocked() const noexcept;
     [[nodiscard]] int settleTotalFrames() const noexcept;
     [[nodiscard]] int settleDroppedFrames() const noexcept;
+    [[nodiscard]] quint64 guideSteps() const noexcept { return guideSteps_; }
+    [[nodiscard]] quint64 lockUpdates() const noexcept { return lockUpdates_; }
+    [[nodiscard]] std::optional<QPointF> lockPosition() const noexcept { return lockPosition_; }
 
 private:
     QString appState_{QStringLiteral("Stopped")};
@@ -42,6 +47,8 @@ private:
     bool settleStarLocked_{};
     int settleTotalFrames_{};
     int settleDroppedFrames_{};
+    quint64 guideSteps_{}, lockUpdates_{};
+    std::optional<QPointF> lockPosition_;
 };
 
 } // namespace planetcapture::ui

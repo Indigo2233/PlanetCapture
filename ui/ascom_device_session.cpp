@@ -77,9 +77,9 @@ bool completionMatches(const QVariant& actual,
 } // namespace
 
 AscomDeviceSession::AscomDeviceSession(QString title, QString ascomDeviceType,
-                                       QString operationType, int instanceIndex)
+                                       QString operationType, int instanceIndex, quint16 phd2Port)
     : title_(std::move(title)), ascomDeviceType_(std::move(ascomDeviceType)),
-      operationType_(std::move(operationType)), instanceIndex_(instanceIndex)
+      operationType_(std::move(operationType)), instanceIndex_(instanceIndex), phd2Port_(phd2Port)
 {
     workerThread_ = std::jthread(
         [this](std::stop_token stopToken) { workerLoop(stopToken); });
@@ -169,7 +169,7 @@ bool AscomDeviceSession::setConnected(bool connected, QString* error)
             return true;
         }
         phd2_ = std::make_unique<QTcpSocket>();
-        phd2_->connectToHost(QHostAddress::LocalHost, 4400);
+        phd2_->connectToHost(QHostAddress::LocalHost, phd2Port_);
         if (!phd2_->waitForConnected(750)) {
             setError(error, QObject::tr("未检测到 PHD2（127.0.0.1:4400）。请先启动 PHD2 并启用服务器。"));
             phd2_.reset();
@@ -308,7 +308,7 @@ void AscomDeviceSession::setConnectedAsync(
                 phd2_.reset();
                 finish(false, QObject::tr("连接 PHD2 超时（127.0.0.1:4400）"));
             });
-        socket->connectToHost(QHostAddress::LocalHost, 4400);
+        socket->connectToHost(QHostAddress::LocalHost, phd2Port_);
         return;
     }
 
@@ -904,7 +904,7 @@ void AscomDeviceSession::invokeAsync(
             QString error;
             bool success = false;
             QTcpSocket socket;
-            socket.connectToHost(QHostAddress::LocalHost, 4400);
+            socket.connectToHost(QHostAddress::LocalHost, phd2Port_);
             if (!socket.waitForConnected(750)) {
                 error = QObject::tr("无法连接 PHD2 127.0.0.1:4400：%1")
                             .arg(socket.errorString());
@@ -1417,6 +1417,52 @@ bool AscomDeviceSession::invokePhd2(const QString& member,
     }
     if (result) *result = response.toVariant();
     return success;
+}
+
+const Phd2ProtocolState* AscomDeviceSession::pollPhd2State(QString* error)
+{
+    return processPhd2Messages(0, error) ? &phd2State_ : nullptr;
+}
+
+void AscomDeviceSession::requestPhd2Async(const QString& method, const QJsonValue& parameters,
+                                         QObject* context, std::function<void(QJsonValue, QString)> completion)
+{
+    if (!phd2_ || phd2_->state() != QAbstractSocket::ConnectedState) {
+        completion({}, QObject::tr("PHD2 连接已断开"));
+        return;
+    }
+    const auto id = ++phd2RequestId_;
+    QJsonObject request{{"method", method}, {"id", static_cast<qint64>(id)}};
+    if (!parameters.isUndefined() && !parameters.isNull()) request["params"] = parameters;
+    const auto line = QJsonDocument(request).toJson(QJsonDocument::Compact) + "\r\n";
+    if (phd2_->write(line) != line.size()) {
+        completion({}, phd2_->errorString());
+        return;
+    }
+    auto* poll = new QTimer(context);
+    const auto socket = QPointer<QTcpSocket>(phd2_.get());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    QObject::connect(poll, &QTimer::timeout, poll, [this, poll, socket, id, deadline, cb = std::move(completion)] {
+        QString error;
+        QJsonValue result;
+        if (!socket || socket != phd2_.get()) error = QObject::tr("PHD2 会话已更换");
+        else if (processPhd2Messages(0, &error)) {
+            const auto found = phd2Responses_.find(id);
+            if (found == phd2Responses_.end()) {
+                if (std::chrono::steady_clock::now() < deadline) return;
+                error = QObject::tr("PHD2 响应超时");
+            } else {
+                const auto response = found.value();
+                phd2Responses_.erase(found);
+                if (response.contains("result")) result = response.value("result");
+                else error = response.value("error").toObject().value("message").toString(QObject::tr("PHD2 请求失败"));
+            }
+        }
+        poll->stop();
+        poll->deleteLater();
+        cb(result, error);
+    });
+    poll->start(40);
 }
 
 bool AscomDeviceSession::sendPhd2Request(const QString& method,

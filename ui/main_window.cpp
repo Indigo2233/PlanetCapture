@@ -1404,6 +1404,34 @@ void MainWindow::runQualityGateSmokeTest(const QString& outputPath)
 
 void MainWindow::runGuidingSmokeTest()
 {
+    if (!qEnvironmentVariableIsEmpty("PLANETCAPTURE_TEST_PHD2_PORT")) {
+        bool validPort{};
+        const auto port = qEnvironmentVariable("PLANETCAPTURE_TEST_PHD2_PORT").toUShort(&validPort);
+        if (qEnvironmentVariableIsEmpty("PLANETCAPTURE_TEST_SETTINGS_DIRECTORY") ||
+            !qEnvironmentVariableIsSet("PLANETCAPTURE_SOFTWARE_ONLY") || !validPort || port == 0 || port == 4400) {
+            QCoreApplication::exit(13); return;
+        }
+        primaryGuiderSession_ = std::make_shared<AscomDeviceSession>("PHD2 test", "Guider", "Guider", 0, port);
+        primaryGuiderSession_->selectBackend("phd2", "");
+        guideDetectionControl_->setCurrentIndex(2);
+        guideDriftEnabled_->setChecked(true);
+        guideDriftPattern_->setCurrentIndex(1);
+        guideDriftDistance_->setValue(2.);
+        guideDriftSpeed_->setValue(2.);
+        primaryGuiderSession_->setConnectedAsync(true, this, [this](bool ok, const QString&) {
+            if (!ok) { QCoreApplication::exit(13); return; }
+            toggleGuiding();
+            QTimer::singleShot(9500, this, [this] {
+                const bool active = guidingActive_ && phd2DriftInitialized_ && phd2DriftTimer_->isActive();
+                if (guidingActive_) toggleGuiding();
+                QTimer::singleShot(900, this, [this, active] {
+                    const bool stopped = !guidingActive_ && !phd2DriftTimer_->isActive();
+                    close(); QCoreApplication::exit(active && stopped ? 0 : 13);
+                });
+            });
+        });
+        return;
+    }
     startDemo();
     // The synthetic demo deliberately moves several bright structures at once,
     // so its global centroid is not a stable guide target.  Exercise the local
@@ -1442,18 +1470,30 @@ void MainWindow::runGuidingSmokeTest()
         guideCentroidToFrameCenter_->setChecked(true);
         guideDetectionControl_->setCurrentIndex(1);
         guideDivergenceProtection_->setChecked(false);
+        guideDriftEnabled_->setChecked(true);
+        guideDriftPattern_->setCurrentIndex(1);
+        guideDriftDistance_->setValue(2.);
+        guideDriftSpeed_->setValue(1.25);
         toggleGuiding();
         *targetsValid = *targetsValid && guideHasAcceptedMeasurement_ &&
             !guideCentroidToFrameCenter_->isEnabled();
     });
-    QTimer::singleShot(2'200, this, [this, targetsValid] {
-        const bool valid = *targetsValid && guidingActive_ && guideSamples_ > 0;
+    auto* monitor = new QTimer(this);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    connect(monitor, &QTimer::timeout, this, [this, targetsValid, monitor, deadline] {
+        const auto [dx, dy] = guideDrift_.offset();
+        const bool valid = *targetsValid && guidingActive_ && guideSamples_ >= 2 &&
+            std::abs(dx) > 0.01 && dy == 0. && !guideDriftConfig_->isEnabled() &&
+            QSettings{}.value("guiding/drift/speed").toDouble() == 1.25;
+        if (!valid && std::chrono::steady_clock::now() < deadline) return;
+        monitor->stop();
         if (guidingActive_) {
             toggleGuiding();
         }
         close();
         QCoreApplication::exit(valid ? 0 : 13);
     });
+    monitor->start(200);
 }
 
 void MainWindow::runAutoExposureSmokeTest()
@@ -7295,6 +7335,7 @@ void MainWindow::buildInterface()
     guidingForm->addRow(guideUseImageOrientation_);
     guidingForm->addRow(guideDivergenceProtection_);
     guidingForm->addRow(guideShowSearchRegion_);
+    guidingForm->addRow(createGuideDriftControls(guidingGroup));
     guidingForm->addRow(guideButton_);
     guidingLayout->addWidget(guidingGraphWidget_, 1);
     guideStatus_->setTextFormat(Qt::PlainText);
@@ -13258,6 +13299,7 @@ void MainWindow::rebuildPreRecordBuffer()
 
 void MainWindow::stopPreview()
 {
+    if (guidingActive_ && guideDetectionControl_->currentIndex() != 2) guideDrift_.pause();
     const bool wasStreaming = camera_->isStreaming();
     camera_->stopStreaming();
     if (stateMachine_.state() == DeviceState::Streaming) {
@@ -17754,13 +17796,19 @@ void MainWindow::toggleGuiding()
     if (guidingActive_) {
         if (guideDetectionControl_->currentIndex() == 2 &&
             primaryGuiderSession_ && primaryGuiderSession_->connected()) {
+            const bool resumeDriftOnFailure = phd2DriftTimer_->isActive();
+            phd2DriftTimer_->stop();
+            ++guideRunId_;
+            phd2DriftWriting_ = false;
+            guideDrift_.pause();
             guideButton_->setEnabled(false);
             guideStatus_->setText(tr("正在停止 PHD2 导星…"));
             primaryGuiderSession_->invokeAsync(
                 QStringLiteral("StopCapture"), {}, this,
-                [this](bool success, const QString& error) {
+                [this, resumeDriftOnFailure](bool success, const QString& error) {
                     guideButton_->setEnabled(true);
                     if (!success) {
+                        if (resumeDriftOnFailure) phd2DriftTimer_->start();
                         setStatusMessage(tr("停止 PHD2 导星失败：%1").arg(error), true);
                         guideStatus_->setText(tr("PHD2 停止命令失败"));
                         return;
@@ -17770,7 +17818,7 @@ void MainWindow::toggleGuiding()
                     guidingController_.reset();
                     previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
                     guideButton_->setText(tr("锁定并开始导星"));
-                    guideDetectionControl_->setEnabled(true);
+                    setGuideConfigurationLocked(false);
                     guideFeatureRegionSize_->setEnabled(false);
                     guideStatus_->setText(tr("导星已停止"));
                     Logger::instance().write(LogLevel::Info, "guiding",
@@ -17785,7 +17833,7 @@ void MainWindow::toggleGuiding()
         guidingController_.reset();
         previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
         guideButton_->setText(tr("锁定并开始导星"));
-        guideDetectionControl_->setEnabled(true);
+        setGuideConfigurationLocked(false);
         guideFeatureRegionSize_->setEnabled(
             guideDetectionControl_->currentIndex() == 1);
         guideStatus_->setText(tr("导星已停止"));
@@ -17808,6 +17856,7 @@ void MainWindow::toggleGuiding()
             return;
         }
         guideButton_->setEnabled(false);
+        setGuideConfigurationLocked(true);
         guideStatus_->setText(tr("正在请求 PHD2 开始导星…"));
         primaryGuiderSession_->invokeAsync(
             QStringLiteral("Guide"), {}, this,
@@ -17816,14 +17865,22 @@ void MainWindow::toggleGuiding()
                 if (!success) {
                     setStatusMessage(tr("PHD2 启动导星失败：%1").arg(error), true);
                     guideStatus_->setText(tr("PHD2 启动命令失败"));
+                    setGuideConfigurationLocked(false);
                     return;
                 }
                 guidingActive_ = true;
                 guideFeatureTrackingEnabled_.store(false);
                 guideButton_->setText(tr("停止 PHD2 导星"));
-                guideDetectionControl_->setEnabled(false);
+                setGuideConfigurationLocked(true);
                 guideFeatureRegionSize_->setEnabled(false);
                 guideStatus_->setText(tr("PHD2 已收到开始导星命令"));
+                if (guideDriftEnabled_->isChecked()) {
+                    phd2DriftInitialized_ = phd2DriftWriting_ = false;
+                    phd2DriftFrame_ = {};
+                    phd2MaximumGapSeconds_ = 0.;
+                    phd2DriftStep_ = phd2DriftLockUpdate_ = 0;
+                    phd2DriftTimer_->start();
+                }
                 Logger::instance().write(LogLevel::Info, "guiding",
                                          "PHD2 guide requested");
             });
@@ -17861,9 +17918,11 @@ void MainWindow::toggleGuiding()
     }
     const bool useFrameCenter = !featureMode && guideCentroidToFrameCenter_->isChecked();
     const auto guideCameraSettings = camera_->settings();
-    guideTargetX_ = useFrameCenter ? guideCameraSettings.roi.width / 2.0
+    const auto width = analysis.frameWidth ? analysis.frameWidth : guideCameraSettings.roi.width;
+    const auto height = analysis.frameHeight ? analysis.frameHeight : guideCameraSettings.roi.height;
+    guideTargetX_ = useFrameCenter ? width / 2.0
                                  : featureMode ? analysis.featureX : analysis.centroidX;
-    guideTargetY_ = useFrameCenter ? guideCameraSettings.roi.height / 2.0
+    guideTargetY_ = useFrameCenter ? height / 2.0
                                  : featureMode ? analysis.featureY : analysis.centroidY;
     lastGuideSequence_ = 0;
     guideSamples_ = 0;
@@ -17890,12 +17949,14 @@ void MainWindow::toggleGuiding()
         0.65, 2,
     });
     guidingController_.reset();
+    QRectF allowed(0., 0., width - 1., height - 1.);
+    // A fitted solar/lunar centre can legitimately lie outside a partial disk frame.
+    // Limit its excursion by field size, without requiring the virtual centre on-chip.
+    if (!featureMode && !allowed.contains(QPointF(guideTargetX_, guideTargetY_)))
+        allowed.moveCenter(QPointF(guideTargetX_, guideTargetY_));
     if (featureMode) {
-        const auto cameraSettings = camera_->settings();
-        const auto frameWidth = std::max<std::uint32_t>(
-            1, cameraSettings.roi.width);
-        const auto frameHeight = std::max<std::uint32_t>(
-            1, cameraSettings.roi.height);
+        const auto frameWidth = std::max<std::uint32_t>(1, width);
+        const auto frameHeight = std::max<std::uint32_t>(1, height);
         const auto requestedSize = static_cast<std::uint32_t>(
             guideFeatureRegionSize_->value());
         const auto regionWidth = std::min(requestedSize, frameWidth);
@@ -17910,6 +17971,7 @@ void MainWindow::toggleGuiding()
         guideFeatureRegionY_.store(regionY);
         guideFeatureRegionWidth_.store(regionWidth);
         guideFeatureRegionHeight_.store(regionHeight);
+        allowed = QRectF(regionX, regionY, regionWidth - 1., regionHeight - 1.);
         guideFeatureTrackingEnabled_.store(true);
         previewWidget_->setGuidingSearchOverlay(
             QRectF(regionX, regionY, regionWidth, regionHeight),
@@ -17920,6 +17982,7 @@ void MainWindow::toggleGuiding()
         previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
     }
     guideHistory_.clear();
+    startGuideDrift(guideTargetX_, guideTargetY_, allowed);
     guidingGraphWidget_->clear();
     if (!dedicatedPulseOutput && !mountPulseOutput &&
         !simulatorMount_.isConnected()) {
@@ -17927,7 +17990,7 @@ void MainWindow::toggleGuiding()
     }
     guidingActive_ = true;
     guideButton_->setText(tr("停止导星"));
-    guideDetectionControl_->setEnabled(false);
+    setGuideConfigurationLocked(true);
     guideFeatureRegionSize_->setEnabled(false);
     guideCentroidToFrameCenter_->setEnabled(false);
     guideStatus_->setText(
@@ -17958,6 +18021,7 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
             guideShowSearchRegion_->isChecked());
     }
     if (!detected) {
+        guideDrift_.pause();
         guideStatus_->setText(featureMode
             ? tr("局部搜索区内暂未找到锁定特征，等待新帧且不发送脉冲")
             : tr("导星目标暂时丢失，等待新帧且不发送脉冲"));
@@ -17966,11 +18030,12 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
     const double x = featureMode ? analysis.featureX : analysis.centroidX;
     const double y = featureMode ? analysis.featureY : analysis.centroidY;
     try {
-        const double screenXError = x - guideTargetX_;
-        const double screenYError = y - guideTargetY_;
-        double raError = screenXError;
-        double decError = screenYError;
-        if (guideUseImageOrientation_->isChecked()) {
+        if (guideDrift_.radius() > 0.)
+            guideDrift_.advance(GuideDriftPath::Clock::now(), std::max(3.,
+                1. + 3. * camera_->settings().exposureMicroseconds / 1e6));
+        const auto [driftX, driftY] = guideDrift_.offset();
+        const auto project = [this](double dx, double dy) -> QPointF {
+            if (!guideUseImageOrientation_->isChecked()) return {dx, dy};
             const double angle = scientificOrientation_->value() *
                 std::numbers::pi / 180.0;
             const double eastSign = scientificMirrorEast_->isChecked() ? -1.0 : 1.0;
@@ -17984,9 +18049,11 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
             // controller receives the negative sky displacement: a target
             // found east of lock requires an eastward mount correction, and a
             // target found south requires a southward correction.
-            raError = -(screenXError * east.x() + screenYError * east.y());
-            decError = -(screenXError * north.x() + screenYError * north.y());
-        }
+            return {-(dx * east.x() + dy * east.y()), -(dx * north.x() + dy * north.y())};
+        };
+        const auto offset = project(driftX, driftY);
+        const auto residual = project(x - guideTargetX_ - driftX, y - guideTargetY_ - driftY);
+        const double raError = residual.x(), decError = residual.y();
         const double absoluteRaError = std::abs(raError);
         const double absoluteDecError = std::abs(decError);
         const auto stopForSafety = [this](const QString& message,
@@ -17998,7 +18065,7 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
             guidingController_.reset();
             previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
             guideButton_->setText(tr("锁定并开始导星"));
-            guideDetectionControl_->setEnabled(true);
+            setGuideConfigurationLocked(false);
             guideFeatureRegionSize_->setEnabled(
                 guideDetectionControl_->currentIndex() == 1);
             guideStatus_->setText(message);
@@ -18027,9 +18094,10 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
         const double previousMagnitude = std::hypot(
             guideLastAcceptedRaError_, guideLastAcceptedDecError_);
         const double currentMagnitude = std::hypot(raError, decError);
-        const double measurementJump = std::hypot(
-            raError - guideLastAcceptedRaError_,
-            decError - guideLastAcceptedDecError_);
+        const QPointF change(raError - guideLastAcceptedRaError_, decError - guideLastAcceptedDecError_);
+        const auto measuredChange = change + offset - guideLastAcceptedOffset_;
+        const double measurementJump = std::min(std::hypot(change.x(), change.y()),
+            std::hypot(measuredChange.x(), measuredChange.y()));
         const double outlierDistance = featureMode
             ? std::max(8.0, guideFeatureRegionWidth_.load() * 0.08)
             : std::max(8.0, analysis.equivalentDiameter * 0.03);
@@ -18060,6 +18128,7 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
         guideHasAcceptedMeasurement_ = true;
         guideLastAcceptedRaError_ = raError;
         guideLastAcceptedDecError_ = decError;
+        guideLastAcceptedOffset_ = offset;
 
         if (guideCorrectionAwaitingEvaluation_) {
             const double growthMargin = std::max(
@@ -18075,9 +18144,11 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
                     count = std::max(0, count - 1);
                 }
             };
-            evaluateAxis(absoluteRaError, guidePulseStartAbsRaError_,
+            // Evaluate movement against the target used to issue this pulse.
+            const auto atPulseTarget = residual + offset - guidePulseOffset_;
+            evaluateAxis(std::abs(atPulseTarget.x()), guidePulseStartAbsRaError_,
                          guidePulseHadRa_, guideRaDivergenceCount_);
-            evaluateAxis(absoluteDecError, guidePulseStartAbsDecError_,
+            evaluateAxis(std::abs(atPulseTarget.y()), guidePulseStartAbsDecError_,
                          guidePulseHadDec_, guideDecDivergenceCount_);
             guideCorrectionAwaitingEvaluation_ = false;
             if (guideDivergenceProtection_->isChecked() &&
@@ -18123,6 +18194,7 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
             guidePulseHadDec_ = correction.declination.pulseMilliseconds > 0;
             guidePulseStartAbsRaError_ = absoluteRaError;
             guidePulseStartAbsDecError_ = absoluteDecError;
+            guidePulseOffset_ = offset;
             guideCorrectionAwaitingEvaluation_ = true;
             dispatchGuideCorrection(correction);
         }
@@ -18150,6 +18222,9 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
         } else {
             controlState = tr(" · 已下发校正，完成前不会重复发送");
         }
+        if (guideDriftEnabled_->isChecked())
+            controlState += tr(" · 漂移目标 ΔX %1 / ΔY %2 px（半径 %3 px）")
+                .arg(driftX, 0, 'f', 2).arg(driftY, 0, 'f', 2).arg(guideDrift_.radius());
         guideStatus_->setText(
             tr("RA %1 px / %2 ms · DEC %3 px / %4 ms · 相机帧 #%5（样本 %6）%7")
                 .arg(correction.rightAscension.errorPixels, 0, 'f', 2)
@@ -18211,7 +18286,7 @@ void MainWindow::dispatchGuideCorrection(const GuideCorrection& correction)
             guidingController_.reset();
             previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
             guideButton_->setText(tr("锁定并开始导星"));
-            guideDetectionControl_->setEnabled(true);
+            setGuideConfigurationLocked(false);
             const auto message = tr("导星已停止：脉冲输出设备已断开。");
             guideCentroidToFrameCenter_->setEnabled(guideDetectionControl_->currentIndex() == 0);
             guideStatus_->setText(message);
@@ -18224,7 +18299,9 @@ void MainWindow::dispatchGuideCorrection(const GuideCorrection& correction)
     }
 
     guideCorrectionBusy_ = true;
-    const auto fail = [this](const QString& error) {
+    const auto runId = guideRunId_;
+    const auto fail = [this, runId](const QString& error) {
+        if (runId != guideRunId_) return;
         guideCorrectionBusy_ = false;
         guideCorrectionAwaitingEvaluation_ = false;
         guideFeatureTrackingEnabled_.store(false);
@@ -18232,19 +18309,21 @@ void MainWindow::dispatchGuideCorrection(const GuideCorrection& correction)
         previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
         guidingActive_ = false;
         guideButton_->setText(tr("锁定并开始导星"));
-        guideDetectionControl_->setEnabled(true);
+        setGuideConfigurationLocked(false);
         guideStatus_->setText(tr("导星输出失败并已停止：%1").arg(error));
         guideCentroidToFrameCenter_->setEnabled(guideDetectionControl_->currentIndex() == 0);
         Logger::instance().write(LogLevel::Error, "guiding.output",
                                  error.toStdString());
     };
-    const auto finishCorrection = [this] {
+    const auto finishCorrection = [this, runId] {
+        if (runId != guideRunId_) return;
         guideCorrectionBusy_ = false;
         guideSettleSamplesRemaining_ = 1;
         guideNextCorrectionAt_ = std::chrono::steady_clock::now() +
             std::chrono::milliseconds(150);
     };
-    const auto sendDeclination = [this, output, dec, fail, finishCorrection] {
+    const auto sendDeclination = [this, runId, output, dec, fail, finishCorrection] {
+        if (runId != guideRunId_) return;
         if (!guidingActive_ || dec.pulseMilliseconds == 0) {
             finishCorrection();
             return;

@@ -923,6 +923,60 @@ void testPeripheralSimulators()
 
 void testGuidingController()
 {
+    using namespace std::chrono;
+    using planetcapture::GuideDriftPath;
+    using planetcapture::GuideDriftPattern;
+    const GuideDriftPath::Clock::time_point start{};
+    for (const auto pattern : {GuideDriftPattern::Horizontal, GuideDriftPattern::Vertical,
+                               GuideDriftPattern::Diamond, GuideDriftPattern::Circle}) {
+        GuideDriftPath path;
+        path.start(pattern, 4., 2., 10., 10.);
+        path.advance(start, 5.);
+        require(path.offset() == std::pair{0.,0.}, "drift starts exactly at the lock");
+        path.advance(start + seconds(1), 5.);
+        require(path.offset() == (pattern == GuideDriftPattern::Vertical ? std::pair{0.,2.} : std::pair{2.,0.}),
+                "drift distance and speed are measured in guide pixels");
+        path.advance(start + seconds(2), 5.);
+        const auto rim = path.offset();
+        auto t = start + seconds(2);
+        const auto lap = duration_cast<nanoseconds>(duration<double>(path.periodSeconds()));
+        auto prev = rim;
+        for (int i=1; i<=240; ++i) {
+            path.advance(t + lap*i/240, 5.);
+            const auto [x,y] = path.offset();
+            require(std::hypot(x,y) <= 4.000001 && std::hypot(x-prev.first,y-prev.second) <=
+                2. * path.periodSeconds()/240 + 1e-6, "drift is bounded and speed limited");
+            prev = {x,y};
+        }
+        require(std::hypot(prev.first-rim.first, prev.second-rim.second) < 1e-6, "drift closes after one period");
+        path.pause();
+        path.advance(t + hours(2), 5.);
+        path.advance(t + hours(3), 5.);
+        require(path.offset() == prev, "lost stars and missing frames cannot advance drift");
+    }
+    GuideDriftPath edge;
+    edge.start(GuideDriftPattern::Horizontal, 12., 1., 3., 0.);
+    require(edge.radius() == 3., "horizontal drift uses horizontal clearance only");
+    edge.start(GuideDriftPattern::Circle, 12., 1., 3., 0.);
+    require(edge.radius() == 0., "circular drift respects vertical edge");
+    // Follow a complete circle with a pulse-driven model mount and the real deadband.
+    GuideDriftPath circle;
+    circle.start(GuideDriftPattern::Circle, 3., 0.2, 10., 10.);
+    planetcapture::GuidingController tracking({0.8, 0.8, 0.3, 100., 300});
+    double x{}, y{}, minX{}, maxX{}, minY{}, maxY{};
+    for (int i=0; i<1200; ++i) {
+        circle.advance(start + milliseconds(i*100), 2.);
+        const auto [tx, ty] = circle.offset();
+        const auto pulse = tracking.compute({x, y, tx, ty, true});
+        x += (pulse.rightAscension.direction == planetcapture::GuideDirection::East ? 1. : -1.) *
+             pulse.rightAscension.pulseMilliseconds / 100.;
+        y += (pulse.declination.direction == planetcapture::GuideDirection::North ? 1. : -1.) *
+             pulse.declination.pulseMilliseconds / 100.;
+        require(std::hypot(tx-x, ty-y) < 0.55, "guide pulses follow the drifting lock");
+        minX = std::min(x,minX); maxX = std::max(x,maxX);
+        minY = std::min(y,minY); maxY = std::max(y,maxY);
+    }
+    require(maxX-minX > 5. && maxY-minY > 5., "measured image position covers both axes");
     planetcapture::GuidingController controller({0.5, 1.0, 0.5, 100.0, 300});
     const auto confirmation = controller.compute({12.0, 7.0, 10.0, 10.0, true});
     require(confirmation.valid, "valid guide measurement");

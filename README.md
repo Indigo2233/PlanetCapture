@@ -2,7 +2,7 @@
 
 PlanetCapture 是一款面向太阳、月球和行星幸运成像的高速采集软件。
 
-当前源码版本为 R6.7.46。桌面工作台使用 C++20 和 Qt 6，包含相机采集与录制、导星、自动对焦与调谐、解析、日月面标注与马赛克、可拖拽的观测序列器，以及浏览器和 OBS 预览外显。仓库也包含 QuickStart、命令行工具、测试和离线月面数据。
+当前源码版本为 R6.7.47。桌面工作台使用 C++20 和 Qt 6，包含相机采集与录制、导星、自动对焦与调谐、解析、日月面标注与马赛克、可拖拽的观测序列器，以及浏览器和 OBS 预览外显。仓库也包含 QuickStart、命令行工具、测试和离线月面数据。
 
 在 Windows 的 Visual Studio 2022 x64 开发者 PowerShell 中可以先构建模拟器和核心测试。需要 Visual Studio C++ 工具、CMake 3.25 或更高版本和 Ninja。
 
@@ -14,7 +14,7 @@ ctest --preset msvc-release
 
 构建完整桌面应用时，将 `PLANETCAPTURE_BUILD_UI` 设为 `ON`。用 `CMAKE_PREFIX_PATH` 指定 Qt MSVC x64 安装目录，用 `PLANETCAPTURE_OPENCV_ROOT` 指定含 OpenCVConfig.cmake 的 SDK 目录。HTTPS 预览还使用 OpenSSL 3，默认从 Git for Windows 的 mingw64 目录取库。可选相机 SDK 可通过 `PLANETCAPTURE_ZWO_SDK_ROOT`、`PLANETCAPTURE_QHY_SDK_ROOT` 和 `PLANETCAPTURE_TOUPTEK_RUNTIME` 指定。
 
-自有代码采用 [MIT 许可证](LICENSE)。外部设备 SDK、运行库和天文数据的来源见 [第三方声明](THIRD_PARTY_NOTICES.md)。[R6.7.46 更新记录](docs/RELEASE_R6.7.46.md) · [脚本序列器](docs/SEQUENCE_SCRIPT.md) · [外显候场页示例](examples/live-https/README.md)
+自有代码采用 [MIT 许可证](LICENSE)。外部设备 SDK、运行库和天文数据的来源见 [第三方声明](THIRD_PARTY_NOTICES.md)。[R6.7.47 更新记录](docs/RELEASE_R6.7.47.md) · [脚本序列器](docs/SEQUENCE_SCRIPT.md) · [外显候场页示例](examples/live-https/README.md)
 
 ## 产品原则
 

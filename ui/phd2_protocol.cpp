@@ -14,6 +14,8 @@ void Phd2ProtocolState::reset()
     settleStarLocked_ = false;
     settleTotalFrames_ = 0;
     settleDroppedFrames_ = 0;
+    guideSteps_ = lockUpdates_ = 0;
+    lockPosition_.reset();
 }
 
 void Phd2ProtocolState::setAppState(const QString& state)
@@ -44,6 +46,14 @@ bool Phd2ProtocolState::consumeEvent(const QJsonObject& message)
     const auto event = message.value(QStringLiteral("Event")).toString();
     if (event.isEmpty()) return false;
     lastEvent_ = event;
+    if (event == "GuideStep") ++guideSteps_;
+    if (event == "LockPositionSet" && message.value("X").isDouble() && message.value("Y").isDouble()) {
+        lockPosition_ = QPointF(message.value("X").toDouble(), message.value("Y").toDouble());
+        ++lockUpdates_;
+    } else if (event == "LockPositionLost") {
+        lockPosition_.reset();
+        ++lockUpdates_;
+    }
 
     if (event == QStringLiteral("AppState")) {
         setAppState(message.value(QStringLiteral("State")).toString());

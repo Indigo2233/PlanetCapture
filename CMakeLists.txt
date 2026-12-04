@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     PlanetCapture
-    VERSION 6.7.46
+    VERSION 6.7.47
     DESCRIPTION "High-throughput capture for solar, lunar, and planetary imaging"
     LANGUAGES CXX
 )

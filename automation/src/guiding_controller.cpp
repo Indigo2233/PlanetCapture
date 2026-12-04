@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 
 namespace planetcapture {
@@ -75,6 +76,63 @@ GuideAxisCorrection correctionFor(double error, double aggressiveness,
 }
 
 } // namespace
+
+void GuideDriftPath::start(GuideDriftPattern pattern, double radius, double speed,
+                          double horizontalRoom, double verticalRoom)
+{
+    pattern_ = pattern;
+    radius_ = std::max(0., radius);
+    if (pattern != GuideDriftPattern::Vertical)
+        radius_ = std::min(radius_, std::max(0., horizontalRoom));
+    if (pattern != GuideDriftPattern::Horizontal)
+        radius_ = std::min(radius_, std::max(0., verticalRoom));
+    speed_ = std::max(0., speed);
+    distance_ = 0.;
+    pause();
+}
+
+double GuideDriftPath::periodSeconds() const
+{
+    if (speed_ <= 0.) return 0.;
+    double length = 4. * radius_;
+    if (pattern_ == GuideDriftPattern::Circle) length = 2. * std::numbers::pi * radius_;
+    if (pattern_ == GuideDriftPattern::Diamond) length *= std::sqrt(2.);
+    return length / speed_;
+}
+
+void GuideDriftPath::advance(Clock::time_point sampleTime, double maximumGapSeconds)
+{
+    if (lastSample_ && sampleTime > *lastSample_) {
+        const double dt = std::chrono::duration<double>(sampleTime - *lastSample_).count();
+        if (dt <= maximumGapSeconds && radius_ > 0.) {
+            distance_ += dt * speed_;
+            const double lap = periodSeconds() * speed_;
+            if (lap > 0. && distance_ >= radius_ + lap)
+                distance_ = radius_ + std::fmod(distance_ - radius_, lap);
+        }
+    }
+    lastSample_ = sampleTime;
+}
+
+std::pair<double, double> GuideDriftPath::offset() const
+{
+    if (radius_ <= 0.) return {};
+    if (pattern_ == GuideDriftPattern::Horizontal || pattern_ == GuideDriftPattern::Vertical) {
+        const double along = radius_ - std::abs(std::fmod(distance_ + radius_, 4. * radius_) - 2. * radius_);
+        return pattern_ == GuideDriftPattern::Horizontal ? std::pair{along, 0.} : std::pair{0., along};
+    }
+    // Enter the periodic path radially so enabling drift never jumps to its rim.
+    if (distance_ < radius_) return {distance_, 0.};
+    const double along = (distance_ - radius_) / radius_;
+    if (pattern_ == GuideDriftPattern::Circle)
+        return {radius_ * std::cos(along), radius_ * std::sin(along)};
+    constexpr std::pair<double,double> vertices[]{{1,0},{0,1},{-1,0},{0,-1},{1,0}};
+    const double edge = std::fmod(along / std::sqrt(2.), 4.);
+    const auto i = static_cast<int>(edge);
+    const double f = edge - i;
+    return {radius_ * std::lerp(vertices[i].first, vertices[i+1].first, f),
+            radius_ * std::lerp(vertices[i].second, vertices[i+1].second, f)};
+}
 
 GuidingController::GuidingController(GuidingSettings settings)
     : settings_(settings)

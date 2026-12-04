@@ -55,6 +55,7 @@ qt_add_executable(planetcapture
     camera_settings_persistence.hpp
     main.cpp
     main_window.cpp
+    main_window_guide_drift.cpp
     script_steps_panel.cpp
     script_drag_views.cpp
     main_window_devices_overview.cpp

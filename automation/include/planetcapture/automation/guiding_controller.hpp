@@ -3,8 +3,30 @@
 #include "planetcapture/automation/peripheral_devices.hpp"
 
 #include <cstdint>
+#include <chrono>
+#include <optional>
+#include <utility>
 
 namespace planetcapture {
+
+enum class GuideDriftPattern { Circle, Horizontal, Vertical, Diamond };
+
+// Radius is measured from the original lock in guide-image pixels.
+class GuideDriftPath {
+public:
+    using Clock = std::chrono::steady_clock;
+    void start(GuideDriftPattern pattern, double radius, double pixelsPerSecond,
+               double horizontalRoom, double verticalRoom);
+    void pause() { lastSample_.reset(); }
+    void advance(Clock::time_point sampleTime, double maximumGapSeconds);
+    [[nodiscard]] std::pair<double, double> offset() const;
+    [[nodiscard]] double radius() const { return radius_; }
+    [[nodiscard]] double periodSeconds() const;
+private:
+    GuideDriftPattern pattern_{GuideDriftPattern::Circle};
+    double radius_{}, speed_{}, distance_{};
+    std::optional<Clock::time_point> lastSample_;
+};
 
 struct GuidingSettings {
     double rightAscensionAggressiveness{0.7};

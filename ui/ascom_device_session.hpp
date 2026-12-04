@@ -59,7 +59,7 @@ struct MountAxisRateSnapshot {
 class AscomDeviceSession final {
 public:
     AscomDeviceSession(QString title, QString ascomDeviceType,
-                       QString operationType, int instanceIndex);
+                       QString operationType, int instanceIndex, quint16 phd2Port = 4400);
     ~AscomDeviceSession();
 
     AscomDeviceSession(const AscomDeviceSession&) = delete;
@@ -71,6 +71,9 @@ public:
     void setConnectedAsync(bool connected, QObject* context,
                            std::function<void(bool, const QString&)> completion);
     [[nodiscard]] bool connected() const noexcept;
+    const Phd2ProtocolState* pollPhd2State(QString* error);
+    void requestPhd2Async(const QString& method, const QJsonValue& parameters, QObject* context,
+                          std::function<void(QJsonValue, QString)> completion);
 
     bool read(const QString& member, QVariant* value, QString* error = nullptr);
     void readAsync(const QString& member, QObject* context,
@@ -170,6 +173,7 @@ private:
     QString backendKind_{QStringLiteral("none")};
     QString progId_;
     int instanceIndex_{};
+    quint16 phd2Port_{4400};
     bool connected_{};
     std::atomic_uint64_t revision_{};
     std::atomic_bool workerBusy_{};

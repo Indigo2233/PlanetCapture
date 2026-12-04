@@ -33,6 +33,9 @@ int main(int argc, char* argv[])
                     state.lastError() == QStringLiteral("low SNR"),
                 "StarLost state was not applied");
         state.consumeEvent(QJsonObject{{"Event", "GuideStep"}});
+        state.consumeEvent(QJsonObject{{"Event", "LockPositionSet"}, {"X", 123.5}, {"Y", 42.75}});
+        require(state.guideSteps() == 1 && state.lockPosition() == QPointF(123.5,42.75) &&
+                state.lockUpdates() == 1, "PHD2 drift clock and fractional lock coordinates");
         require(state.appState() == QStringLiteral("Guiding"),
                 "GuideStep did not restore Guiding state");
 
