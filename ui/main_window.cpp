@@ -5,6 +5,7 @@
 #include "collapsible_section.hpp"
 #include "ascom_operation_panel.hpp"
 #include "camera_control_panel.hpp"
+#include "planetary_image_analysis.hpp"
 #include "camera_settings_persistence.hpp"
 #include "filter_channel_panel.hpp"
 #include "preview_stream_panel.hpp"
@@ -593,21 +594,42 @@ MainWindow::MainWindow(QWidget* parent)
                 }
                 auto result = analyzeFrame(
                     *frame, region, objectDetectionThresholdFraction_.load());
+                const auto requestedFocus = focusDetailRequests_.load();
+                if (requestedFocus) {
+                    auto focusRegion = region;
+                    if (focusRegion.width == 0) focusRegion = {0,0,result.frameWidth,result.frameHeight};
+                    // Small planets can occupy less than one sampling tile of
+                    // a full sensor, and need not be centred on the image.
+                    if (result.objectDetected && result.equivalentDiameter > 0. &&
+                        result.equivalentDiameter < std::min(focusRegion.width,focusRegion.height)/3. &&
+                        result.centroidX>=focusRegion.x && result.centroidY>=focusRegion.y &&
+                        result.centroidX<focusRegion.x+focusRegion.width &&
+                        result.centroidY<focusRegion.y+focusRegion.height) {
+                        const auto side = std::min<unsigned>(
+                            std::min(focusRegion.width,focusRegion.height),
+                            std::max(64u,static_cast<unsigned>(std::ceil(1.5*result.equivalentDiameter))));
+                        const auto x = std::clamp(std::llround(result.centroidX-side/2.),
+                            static_cast<long long>(focusRegion.x),
+                            static_cast<long long>(focusRegion.x+focusRegion.width-side));
+                        const auto y = std::clamp(std::llround(result.centroidY-side/2.),
+                            static_cast<long long>(focusRegion.y),
+                            static_cast<long long>(focusRegion.y+focusRegion.height-side));
+                        focusRegion = {unsigned(x),unsigned(y),side,side};
+                    }
+                    const auto detail = measureFocusDetail(*frame, focusRegion, requestedFocus);
+                    result.brennerFocus = detail.brenner;
+                    result.fourierFocus = detail.fourier;
+                }
                 if (guideFeatureTrackingEnabled_.load()) {
-                    AnalysisRegion guideRegion{
-                        guideFeatureRegionX_.load(),
-                        guideFeatureRegionY_.load(),
-                        guideFeatureRegionWidth_.load(),
-                        guideFeatureRegionHeight_.load(),
-                    };
-                    if (guideRegion.width > 0 && guideRegion.height > 0) {
-                        const auto localFeature = analyzeFrame(
-                            *frame, guideRegion,
-                            objectDetectionThresholdFraction_.load());
-                        result.featureX = localFeature.featureX;
-                        result.featureY = localFeature.featureY;
-                        result.featureScore = localFeature.featureScore;
-                        result.featureDetected = localFeature.featureDetected;
+                    const auto reference = guideSurfaceReference_.load();
+                    result.featureDetected = false;
+                    if (reference) {
+                        const auto match = matchSurfaceGuide(*frame, *reference);
+                        result.featureX = match.x;
+                        result.featureY = match.y;
+                        result.featureScore = match.score;
+                        result.featureDetected = match.valid;
+                        result.guidingReferenceGeneration = reference->generation;
                     }
                 }
                 std::optional<SpectrumProfile> spectrum;
@@ -666,6 +688,7 @@ MainWindow::MainWindow(QWidget* parent)
                 {
                     std::scoped_lock lock(analysisMutex_);
                     latestAnalysis_ = result;
+                    latestAnalysisFrame_ = *frame;
                     if (updateTuning) {
                         tuningAnalysisFrame_ = *frame;
                         tuningAnalysisGeometry_ = tuningGeometry;
@@ -3097,6 +3120,7 @@ void MainWindow::runWorkspaceSmokeTest(const QString& outputPath)
         bool imageSettingsApplied = false;
         bool maximumResolutionApplied = false;
         bool previewRoiApplied = false;
+        bool roiOverviewApplied = false;
         bool roiDrawingModeReady = false;
         if (cameraImageControlsReady) {
             auto* roiX = cameraControlDock->findChild<QSpinBox*>(
@@ -3146,6 +3170,17 @@ void MainWindow::runWorkspaceSmokeTest(const QString& outputPath)
             const auto selected = camera_->settings();
             previewRoiApplied = selected.roi.x == 22 && selected.roi.y == 10 &&
                                 selected.roi.width == 640 && selected.roi.height == 480;
+            if (auto* overview = cameraControlDock->findChild<QWidget*>("cameraRoiOverview")) {
+                const QPointF point(overview->width()/2., 4.+(overview->height()-25)/2.);
+                QMouseEvent press(QEvent::MouseButtonPress,point,overview->mapToGlobal(point.toPoint()),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+                QMouseEvent release(QEvent::MouseButtonRelease,point,overview->mapToGlobal(point.toPoint()),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+                QApplication::sendEvent(overview,&press);
+                QApplication::sendEvent(overview,&release);
+                const auto moved = camera_->settings();
+                roiOverviewApplied = moved.roi.x > selected.roi.x && moved.roi.y > selected.roi.y &&
+                    moved.roi.width==selected.roi.width && moved.roi.height==selected.roi.height &&
+                    moved.binning==selected.binning && moved.pixelFormat==selected.pixelFormat;
+            }
         }
         auto* exposureRange = cameraControlDock
             ? cameraControlDock->findChild<QPushButton*>(
@@ -4622,7 +4657,7 @@ void MainWindow::runWorkspaceSmokeTest(const QString& outputPath)
                            groupedOperationSectionsReady &&
                            cameraControlPanelReady && mainCameraSectionsCollapsible &&
                            cameraImageControlsReady && imageSettingsApplied &&
-                           maximumResolutionApplied && previewRoiApplied &&
+                           maximumResolutionApplied && previewRoiApplied && roiOverviewApplied &&
                            roiDrawingModeReady && exposureRangeReady && stfReady &&
                            constrainedContentScrollReady && previewZoomReady &&
                            previewReticleToolbarReady &&
@@ -4762,6 +4797,7 @@ void MainWindow::runWorkspaceSmokeTest(const QString& outputPath)
             {QStringLiteral("imageSettingsApplied"), imageSettingsApplied},
             {QStringLiteral("maximumResolutionApplied"), maximumResolutionApplied},
             {QStringLiteral("previewRoiApplied"), previewRoiApplied},
+            {QStringLiteral("roiOverviewApplied"), roiOverviewApplied},
             {QStringLiteral("roiDrawingModeReady"), roiDrawingModeReady},
             {QStringLiteral("exposureRangeReady"), exposureRangeReady},
             {QStringLiteral("stfReady"), stfReady},
@@ -5653,7 +5689,11 @@ void MainWindow::buildInterface()
     focusAssistantMode_->setObjectName(QStringLiteral("focusAssistantMode"));
     focusAssistantMode_->addItems(
         {tr("边缘清晰度（越高越好）"), tr("星点 FWHM（越低越好）"),
-         tr("全局对比度（越高越好）")});
+         tr("全局对比度（越高越好）"), tr("Brenner 梯度（越高越好）"),
+         tr("傅里叶高频能量（越高越好）")});
+    focusAssistantMode_->setCurrentIndex(std::clamp(QSettings{}.value("autofocus/metric", 0).toInt(),0,4));
+    focusDetailRequests_.store(focusAssistantMode_->currentIndex()==3 ? unsigned(Brenner) :
+        focusAssistantMode_->currentIndex()==4 ? unsigned(Fourier) : 0u);
     auto* resetFocusAssistant = new QPushButton(tr("重置并从当前焦点重新比较"), focusAssistantGroup);
     resetFocusAssistant->setObjectName(QStringLiteral("focusAssistantReset"));
     focusAssistantStatus_ = new QLabel(tr("等待画面建立对焦基线…"), focusAssistantGroup);
@@ -5662,7 +5702,9 @@ void MainWindow::buildInterface()
     focusAssistantGraph_ = new QualityGraphWidget(focusAssistantGroup);
     focusAssistantGraph_->setObjectName(QStringLiteral("focusAssistantGraph"));
     focusAssistantGraph_->setMinimumHeight(150);
-    focusAssistantGraph_->setPresentation(tr("对焦趋势"), true, false);
+    focusAssistantGraph_->setPresentation(
+        focusAssistantMode_->currentIndex()==1 ? tr("星点 FWHM 趋势") : tr("对焦趋势"),
+        true, focusAssistantMode_->currentIndex()==1);
     focusAssistantLayout->addWidget(focusAssistantHint);
     focusAssistantLayout->addWidget(focusAssistantMode_);
     focusAssistantLayout->addWidget(resetFocusAssistant);
@@ -6474,6 +6516,13 @@ void MainWindow::buildInterface()
     autofocusStep_->setValue(100);
     autofocusFocuserSelector_ = new QComboBox(autofocusGroup);
     autofocusFocuserSelector_->setObjectName(QStringLiteral("autofocusFocuserSelector"));
+    autofocusMetricSelector_ = new QComboBox(autofocusGroup);
+    autofocusMetricSelector_->setObjectName("autofocusMetricSelector");
+    for (int i=0; i<focusAssistantMode_->count(); ++i)
+        autofocusMetricSelector_->addItem(focusAssistantMode_->itemText(i));
+    autofocusMetricSelector_->setCurrentIndex(focusAssistantMode_->currentIndex());
+    connect(autofocusMetricSelector_, &QComboBox::currentIndexChanged, focusAssistantMode_, &QComboBox::setCurrentIndex);
+    connect(focusAssistantMode_, &QComboBox::currentIndexChanged, autofocusMetricSelector_, &QComboBox::setCurrentIndex);
     autofocusSettleMilliseconds_ = new QSpinBox(autofocusGroup);
     autofocusSettleMilliseconds_->setObjectName(QStringLiteral("autofocusSettleMilliseconds"));
     autofocusSettleMilliseconds_->setRange(500, 15'000);
@@ -6499,6 +6548,7 @@ void MainWindow::buildInterface()
     autofocusForm->addRow(tr("执行电调焦"), autofocusFocuserSelector_);
     autofocusForm->addRow(tr("对焦步长"), autofocusStep_);
     autofocusForm->addRow(tr("电机停止后等待"), autofocusSettleMilliseconds_);
+    autofocusForm->addRow(tr("对焦指标"), autofocusMetricSelector_);
     autofocusForm->addRow(new QLabel(
         tr("每侧至少四个整步测量点，确认有显著峰值后才拟合；噪声过大时返回原位。"),
         autofocusGroup));
@@ -7195,7 +7245,7 @@ void MainWindow::buildInterface()
     guideFeatureRegionSize_->setValue(192);
     guideFeatureRegionSize_->setSuffix(tr(" px"));
     guideFeatureRegionSize_->setToolTip(
-        tr("局部特征点模式只在以锁定点为中心的这个方形区域内重新寻找特征，避免跳到远处的亮边。"));
+        tr("局部特征模式保存开始导星时的纹理模板，在指定方形范围内匹配同一块纹理；匹配不唯一时等待新帧。"));
     guideReverseRa_ = new QCheckBox(tr("反转 RA 校正方向"), guidingGroup);
     guideReverseRa_->setObjectName(QStringLiteral("guideReverseRa"));
     guideReverseDec_ = new QCheckBox(tr("反转 DEC 校正方向"), guidingGroup);
@@ -12185,7 +12235,11 @@ void MainWindow::buildInterface()
     connect(resetFocusAssistant, &QPushButton::clicked,
             this, resetFocusHistory);
     connect(focusAssistantMode_, &QComboBox::currentIndexChanged,
-            this, [resetFocusHistory](int) { resetFocusHistory(); });
+            this, [this, resetFocusHistory](int mode) {
+                focusDetailRequests_.store(mode==3 ? unsigned(Brenner) : mode==4 ? unsigned(Fourier) : 0u);
+                if (!suppressCapturePreferencePersistence_) QSettings{}.setValue("autofocus/metric",mode);
+                resetFocusHistory();
+            });
     connect(resetSeeingLogButton, &QPushButton::clicked, this, [this] {
         {
             std::scoped_lock lock(analysisMutex_);
@@ -13222,6 +13276,7 @@ void MainWindow::disconnectCamera()
     {
         std::scoped_lock lock(analysisMutex_);
         qualityHistory_.clear();
+        latestAnalysisFrame_.reset();
         tuningAnalysisFrame_.reset();
     }
     latestTuningMeasurement_ = {};
@@ -13333,12 +13388,20 @@ CameraSettings MainWindow::applyCameraSettingsRequest(
     if (stateMachine_.state() == DeviceState::Recording) {
         throw std::logic_error("Stop recording before changing Image/ROI settings");
     }
+    const auto previous = camera_->settings();
     stopPreview();
     try {
         Logger::instance().write(
             LogLevel::Info, "camera.settings",
             "update requested " + cameraSettingsSummary(requested));
         const auto accepted = camera_->applySettings(requested);
+        if (guidingActive_ && guideDetectionControl_->currentIndex() != 2 &&
+            (accepted.roi.x != previous.roi.x || accepted.roi.y != previous.roi.y ||
+             accepted.roi.width != previous.roi.width || accepted.roi.height != previous.roi.height ||
+             accepted.binning != previous.binning || accepted.pixelFormat != previous.pixelFormat)) {
+            toggleGuiding();
+            guideStatus_->setText(tr("相机 ROI、格式或 Bin 已变化，请重新锁定导星目标。"));
+        }
         Logger::instance().write(
             LogLevel::Info, "camera.settings",
             "update accepted " + cameraSettingsSummary(accepted));
@@ -16617,8 +16680,8 @@ void MainWindow::toggleAutofocus()
                 return;
             }
             autofocusOriginalPosition_ = value.toInt();
-            autofocusGoal_ = focusAssistantMode_ &&
-                    focusAssistantMode_->currentIndex() == 1
+            autofocusMetricMode_ = autofocusMetricSelector_->currentIndex();
+            autofocusGoal_ = autofocusMetricMode_ == 1
                 ? FocusMetricGoal::Minimize : FocusMetricGoal::Maximize;
             if (autofocusGoal_ == FocusMetricGoal::Minimize) {
                 std::scoped_lock lock(analysisMutex_);
@@ -16633,9 +16696,9 @@ void MainWindow::toggleAutofocus()
             autofocusCurveWidget_->setPresentation(
                 autofocusGoal_ == FocusMetricGoal::Minimize
                     ? tr("对焦曲线 · 星点 FWHM 越低越好")
-                    : tr("对焦曲线 · 清晰度越高越好"),
+                    : tr("对焦曲线 · %1").arg(autofocusMetricSelector_->currentText()),
                 autofocusGoal_ == FocusMetricGoal::Minimize
-                    ? tr("FWHM px") : tr("清晰度"));
+                    ? tr("FWHM px") : autofocusMetricSelector_->currentText().section(QStringLiteral("（"),0,0));
             autofocusButton_->setEnabled(false);
             selectedFocuser->readAsync(QStringLiteral("MaxStep"), this,
                 [this, selectedFocuser](bool known, const QVariant& maximum,
@@ -16665,6 +16728,8 @@ void MainWindow::toggleAutofocus()
                     autofocusSession_ = selectedFocuser;
                     autofocusFocuserSelector_->setEnabled(false);
                     autofocusStep_->setEnabled(false);
+                    autofocusMetricSelector_->setEnabled(false);
+                    focusAssistantMode_->setEnabled(false);
                     autofocusSettleMilliseconds_->setEnabled(false);
                     autofocusButton_->setEnabled(true);
                     autofocusButton_->setText(tr("取消自动对焦"));
@@ -16689,6 +16754,8 @@ void MainWindow::runNextAutofocusSample()
         autofocusSession_.reset();
         autofocusButton_->setEnabled(true);
         autofocusStep_->setEnabled(true);
+        autofocusMetricSelector_->setEnabled(true);
+        focusAssistantMode_->setEnabled(true);
         autofocusSettleMilliseconds_->setEnabled(true);
         refreshTuningFocuserChoices();
         autofocusButton_->setText(tr("从当前位置自动对焦"));
@@ -16703,6 +16770,8 @@ void MainWindow::runNextAutofocusSample()
                 autofocusSession_.reset();
                 autofocusButton_->setEnabled(true);
                 autofocusStep_->setEnabled(true);
+                autofocusMetricSelector_->setEnabled(true);
+                focusAssistantMode_->setEnabled(true);
                 autofocusSettleMilliseconds_->setEnabled(true);
                 refreshTuningFocuserChoices();
                 autofocusStatus_->setText(tr("自动对焦已取消，已尝试返回原位"));
@@ -16746,6 +16815,8 @@ void MainWindow::runNextAutofocusSample()
                         autofocusSession_.reset();
                         autofocusButton_->setEnabled(true);
                         autofocusStep_->setEnabled(true);
+                        autofocusMetricSelector_->setEnabled(true);
+                        focusAssistantMode_->setEnabled(true);
                         autofocusSettleMilliseconds_->setEnabled(true);
                         refreshTuningFocuserChoices();
                         if (autofocusClosePending_) {
@@ -16798,7 +16869,9 @@ void MainWindow::waitForAutofocusMeasurement(
     }
     if (analysis.sequence > afterSequence &&
         analysis.sequence > lastObservedSequence) {
-        double metric = analysis.sharpness;
+        double metric = autofocusMetricMode_ == 3 ? analysis.brennerFocus :
+                        autofocusMetricMode_ == 4 ? analysis.fourierFocus :
+                        autofocusMetricMode_ == 2 ? analysis.contrast : analysis.sharpness;
         if (autofocusGoal_ == FocusMetricGoal::Minimize) {
             std::vector<double> widths;
             for (const auto& source : stars)
@@ -16926,6 +16999,8 @@ void MainWindow::finishAutofocus()
             }
             autofocusFinalizing_ = false;
             autofocusStep_->setEnabled(true);
+            autofocusMetricSelector_->setEnabled(true);
+            focusAssistantMode_->setEnabled(true);
             autofocusSettleMilliseconds_->setEnabled(true);
             autofocusButton_->setEnabled(true);
             autofocusSession_.reset();
@@ -16973,7 +17048,9 @@ void MainWindow::verifyAutofocusAfterMove(
         }
         if (analysis.sequence > afterSequence &&
             analysis.sequence > lastObservedSequence) {
-            double metric = analysis.sharpness;
+            double metric = autofocusMetricMode_ == 3 ? analysis.brennerFocus :
+                            autofocusMetricMode_ == 4 ? analysis.fourierFocus :
+                            autofocusMetricMode_ == 2 ? analysis.contrast : analysis.sharpness;
             if (autofocusGoal_ == FocusMetricGoal::Minimize) {
                 std::vector<double> widths;
                 for (const auto& source : stars)
@@ -17043,6 +17120,8 @@ void MainWindow::verifyAutofocusAfterMove(
                         QJsonDocument::Indented)) >= 0 && file.commit();
                 autofocusFinalizing_ = false;
                 autofocusStep_->setEnabled(true);
+                autofocusMetricSelector_->setEnabled(true);
+                focusAssistantMode_->setEnabled(true);
                 autofocusSettleMilliseconds_->setEnabled(true);
                 autofocusButton_->setEnabled(true);
                 autofocusSession_.reset();
@@ -17065,6 +17144,8 @@ void MainWindow::verifyAutofocusAfterMove(
         file.commit();
     autofocusFinalizing_ = false;
     autofocusStep_->setEnabled(true);
+    autofocusMetricSelector_->setEnabled(true);
+    focusAssistantMode_->setEnabled(true);
     autofocusSettleMilliseconds_->setEnabled(true);
     autofocusButton_->setEnabled(true);
     autofocusSession_.reset();
@@ -17905,9 +17986,11 @@ void MainWindow::toggleGuiding()
         return;
     }
     FrameAnalysis analysis;
+    std::optional<Frame> referenceFrame;
     {
         std::scoped_lock lock(analysisMutex_);
         analysis = latestAnalysis_;
+        referenceFrame = latestAnalysisFrame_;
     }
     const bool featureMode = guideDetectionControl_->currentIndex() == 1;
     const bool detected = featureMode ? analysis.featureDetected : analysis.objectDetected;
@@ -17967,18 +18050,31 @@ void MainWindow::toggleGuiding()
         const auto regionY = static_cast<std::uint32_t>(std::clamp(
             std::llround(guideTargetY_ - regionHeight * 0.5), 0LL,
             static_cast<long long>(frameHeight - regionHeight)));
+        const AnalysisRegion search{regionX,regionY,regionWidth,regionHeight};
+        const auto reference = referenceFrame ? lockSurfaceGuide(
+            *referenceFrame, search, guideTargetX_, guideTargetY_, ++guideSurfaceGeneration_) : nullptr;
+        if (!reference) {
+            guideStatus_->setText(tr("未找到稳定的局部纹理。请选择更清晰的画面后重新锁定。"));
+            return;
+        }
+        guideSurfaceReference_.store(reference);
         guideFeatureRegionX_.store(regionX);
         guideFeatureRegionY_.store(regionY);
         guideFeatureRegionWidth_.store(regionWidth);
         guideFeatureRegionHeight_.store(regionHeight);
-        allowed = QRectF(regionX, regionY, regionWidth - 1., regionHeight - 1.);
+        const auto& patch = reference->patch;
+        const double anchorWithinX = guideTargetX_ - patch.x, anchorWithinY = guideTargetY_ - patch.y;
+        allowed = QRectF(regionX + anchorWithinX,regionY + anchorWithinY,
+                         regionWidth - patch.width,regionHeight - patch.height);
         guideFeatureTrackingEnabled_.store(true);
+        lastGuideSequence_ = analysis.sequence;
         previewWidget_->setGuidingSearchOverlay(
             QRectF(regionX, regionY, regionWidth, regionHeight),
             QPointF(guideTargetX_, guideTargetY_), true,
             guideShowSearchRegion_->isChecked());
     } else {
         guideFeatureTrackingEnabled_.store(false);
+        guideSurfaceReference_.store({});
         previewWidget_->setGuidingSearchOverlay({}, {}, false, false);
     }
     guideHistory_.clear();
@@ -18011,6 +18107,7 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
     }
     lastGuideSequence_ = analysis.sequence;
     const bool featureMode = guideDetectionControl_->currentIndex() == 1;
+    if (featureMode && analysis.guidingReferenceGeneration != guideSurfaceGeneration_) return;
     const bool detected = featureMode ? analysis.featureDetected : analysis.objectDetected;
     if (featureMode) {
         previewWidget_->setGuidingSearchOverlay(
@@ -18023,7 +18120,7 @@ void MainWindow::updateGuiding(const FrameAnalysis& analysis)
     if (!detected) {
         guideDrift_.pause();
         guideStatus_->setText(featureMode
-            ? tr("局部搜索区内暂未找到锁定特征，等待新帧且不发送脉冲")
+            ? tr("局部模板匹配不可靠，等待新帧且不发送脉冲")
             : tr("导星目标暂时丢失，等待新帧且不发送脉冲"));
         return;
     }
@@ -20836,6 +20933,10 @@ void MainWindow::updateFocusAssistant(const FrameAnalysis& analysis)
         metric = widths[widths.size() / 2U];
         unit = tr(" px");
         lowerIsBetter = true;
+    } else if (mode == 3) {
+        metric = analysis.brennerFocus;
+    } else if (mode == 4) {
+        metric = analysis.fourierFocus;
     } else if (mode == 2) {
         metric = analysis.contrast;
     } else {

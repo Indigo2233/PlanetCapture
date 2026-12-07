@@ -97,6 +97,7 @@ void MainWindow::setGuideConfigurationLocked(bool locked)
     if (!locked) {
         phd2DriftTimer_->stop();
         guideDrift_.pause();
+        guideSurfaceReference_.store({});
         ++guideRunId_;
     }
 }

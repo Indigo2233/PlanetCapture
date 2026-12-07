@@ -52,6 +52,8 @@ struct FrameAnalysis {
     ChannelOffset redMinusGreen;
     ChannelOffset blueMinusGreen;
     double qualityScore{};
+    double brennerFocus{}, fourierFocus{};
+    std::uint64_t guidingReferenceGeneration{};
 };
 
 [[nodiscard]] FrameAnalysis analyzeFrame(

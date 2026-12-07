@@ -24,6 +24,7 @@ class QTimer;
 class QVBoxLayout;
 
 namespace planetcapture::ui {
+class RoiOverview;
 
 struct CameraPanelRuntimeStatus {
     std::uint64_t diskAvailableBytes{};
@@ -84,6 +85,7 @@ private:
     void updateImageControls(const CameraSettings& settings);
     void applyImageSettings();
     void updateImageSummary();
+    void moveAppliedRoi(QPoint origin);
     void updateExposureRange();
     void restorePersistedControls();
 
@@ -107,6 +109,7 @@ private:
     QSpinBox* roiYControl_{};
     QSpinBox* roiWidthControl_{};
     QSpinBox* roiHeightControl_{};
+    RoiOverview* roiOverview_{};
     QDoubleSpinBox* imageFrameRateControl_{};
     QPushButton* fullFrameButton_{};
     QPushButton* drawRoiButton_{};

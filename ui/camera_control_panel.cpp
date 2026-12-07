@@ -3,6 +3,7 @@
 #include "camera_settings_persistence.hpp"
 #include "collapsible_section.hpp"
 #include "automation_controls.hpp"
+#include "roi_overview.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -129,6 +130,9 @@ CameraControlPanel::CameraControlPanel(QWidget* parent)
     imageForm->addRow(tr("ROI 尺寸"), makePair(roiWidthControl_, QStringLiteral("×"), roiHeightControl_));
     imageForm->addRow(tr("目标帧率"), imageFrameRateControl_);
     imageLayout->addLayout(imageForm);
+    roiOverview_ = new RoiOverview(imageGroup);
+    roiOverview_->onMove = [this](QPoint origin) { moveAppliedRoi(origin); };
+    imageLayout->addWidget(roiOverview_);
     auto* imageButtons = new QHBoxLayout;
     fullFrameButton_ = new QPushButton(tr("最大分辨率"), imageGroup);
     fullFrameButton_->setObjectName(QStringLiteral("cameraFullFrameButton"));
@@ -316,6 +320,7 @@ void CameraControlPanel::clearCamera()
     showAll_ = false;
     rebuildRows();
     cameraNameLabel_->setText(tr("未连接"));
+    roiOverview_->setGeometryInfo({}, {}, {1,1});
     imageFormatControl_->clear();
     imageBinningControl_->clear();
     drawRoiButton_->setChecked(false);
@@ -333,6 +338,7 @@ void CameraControlPanel::setImageEditingEnabled(bool enabled)
                           static_cast<QWidget*>(roiYControl_),
                           static_cast<QWidget*>(roiWidthControl_),
                           static_cast<QWidget*>(roiHeightControl_),
+                          static_cast<QWidget*>(roiOverview_),
                           static_cast<QWidget*>(imageFrameRateControl_),
                           static_cast<QWidget*>(fullFrameButton_),
                           static_cast<QWidget*>(drawRoiButton_),
@@ -713,6 +719,23 @@ void CameraControlPanel::applyImageSettings()
     }
 }
 
+void CameraControlPanel::moveAppliedRoi(QPoint origin)
+{
+    if (!camera_ || !camera_->isConnected() || !imageEditingEnabled_ || !imageSettingsHandler_) return;
+    try {
+        auto requested = camera_->settings();
+        requested.roi.x = static_cast<std::uint32_t>(origin.x());
+        requested.roi.y = static_cast<std::uint32_t>(origin.y());
+        const auto accepted = imageSettingsHandler_(requested);
+        updateImageControls(accepted);
+        sdkSyncLabel_->setText(tr("ROI 位置已应用"));
+        updateImageSummary();
+    } catch (const std::exception& error) {
+        updateImageSummary();
+        if (errorHandler_) errorHandler_(QString::fromUtf8(error.what()));
+    }
+}
+
 void CameraControlPanel::applyPreviewRoi(
     const QRect& frameSelection, const QSize& sourceFrameSize)
 {
@@ -856,6 +879,10 @@ void CameraControlPanel::updateImageSummary()
     }
     try {
         const auto settings = camera_->settings();
+        const auto roi = camera_->capabilities().roi;
+        const auto bin = std::max(1u,settings.binning);
+        roiOverview_->setGeometryInfo({widgetLimit(roi.sensorWidth/bin),widgetLimit(roi.sensorHeight/bin)},
+                                      settings.roi,{widgetLimit(roi.xAlignment),widgetLimit(roi.yAlignment)});
         cameraNameLabel_->setText(cameraDisplayName_);
         if (!imageFormatControl_->hasFocus() && !imageBinningControl_->hasFocus() &&
             !roiXControl_->hasFocus() && !roiYControl_->hasFocus() &&

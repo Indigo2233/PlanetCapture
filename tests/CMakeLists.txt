@@ -182,6 +182,20 @@ if(Qt6_FOUND)
     planetcapture_deploy_opencv(planetcapture_lunar_surface_tests)
     add_test(NAME planetcapture_lunar_surface_tests COMMAND planetcapture_lunar_surface_tests)
     set_tests_properties(planetcapture_lunar_surface_tests PROPERTIES TIMEOUT 90)
+    add_executable(planetcapture_planetary_analysis_tests planetary_analysis_test.cpp
+        ${PROJECT_SOURCE_DIR}/ui/roi_overview.cpp)
+    target_include_directories(planetcapture_planetary_analysis_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui)
+    target_link_libraries(planetcapture_planetary_analysis_tests PRIVATE planetcapture_planetary_analysis Qt6::Widgets)
+    planetcapture_set_warnings(planetcapture_planetary_analysis_tests)
+    planetcapture_deploy_opencv(planetcapture_planetary_analysis_tests)
+    add_custom_command(TARGET planetcapture_planetary_analysis_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Core> $<TARGET_FILE:Qt6::Gui> $<TARGET_FILE:Qt6::Widgets>
+            $<TARGET_FILE_DIR:planetcapture_planetary_analysis_tests>
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:planetcapture_planetary_analysis_tests>/platforms
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${Qt6_DIR}/../../../plugins/platforms/qoffscreen.dll"
+            $<TARGET_FILE_DIR:planetcapture_planetary_analysis_tests>/platforms VERBATIM)
+    add_test(NAME planetcapture_planetary_analysis_tests COMMAND planetcapture_planetary_analysis_tests)
+    set_tests_properties(planetcapture_planetary_analysis_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
     add_executable(planetcapture_lunar_feature_catalog_tests
         lunar_feature_catalog_test.cpp
         ${PROJECT_SOURCE_DIR}/ui/lunar_feature_catalog.cpp

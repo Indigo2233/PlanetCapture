@@ -6,6 +6,10 @@ add_library(planetcapture_lunar_surface STATIC lunar_surface_matching.cpp)
 target_include_directories(planetcapture_lunar_surface PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(planetcapture_lunar_surface PUBLIC Qt6::Gui ${OpenCV_LIBS})
 planetcapture_set_warnings(planetcapture_lunar_surface)
+add_library(planetcapture_planetary_analysis STATIC planetary_image_analysis.cpp)
+target_include_directories(planetcapture_planetary_analysis PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(planetcapture_planetary_analysis PUBLIC planetcapture_core ${OpenCV_LIBS})
+planetcapture_set_warnings(planetcapture_planetary_analysis)
 set_property(GLOBAL PROPERTY PLANETCAPTURE_OPENCV_TARGETS "${OpenCV_LIBS}")
 function(planetcapture_deploy_opencv target)
     get_property(opencv_targets GLOBAL PROPERTY PLANETCAPTURE_OPENCV_TARGETS)
@@ -50,6 +54,7 @@ qt_add_executable(planetcapture
     ascom_operation_panel.cpp
     ascom_operation_panel.hpp
     camera_control_panel.cpp
+    roi_overview.cpp
     camera_control_automation.cpp
     camera_control_panel.hpp
     camera_settings_persistence.hpp
@@ -150,6 +155,7 @@ target_link_libraries(planetcapture
         Qt6::MultimediaWidgets
         Qt6::Concurrent
         planetcapture_lunar_surface
+        planetcapture_planetary_analysis
         planetcapture_core
         planetcapture_simulator
         planetcapture_ser

@@ -93,6 +93,7 @@ class RemoteControlServer;
 class MultiCameraWorkspace;
 class MultiHandleSlider;
 class MosaicCapturePanel;
+struct SurfaceGuideReference;
 class CameraControlPanel;
 class AscomDeviceSession;
 class PlateSolvePanel;
@@ -434,6 +435,7 @@ private:
     double activeQualityThreshold_{};
     mutable std::mutex analysisMutex_;
     FrameAnalysis latestAnalysis_;
+    std::optional<Frame> latestAnalysisFrame_;
     std::deque<double> qualityHistory_;
     struct SeeingLogSample {
         std::chrono::system_clock::time_point utc;
@@ -488,6 +490,9 @@ private:
     std::atomic_uint32_t pointSourceMaximum_{30};
     std::atomic<double> objectDetectionThresholdFraction_{0.20};
     std::atomic_bool guideFeatureTrackingEnabled_{false};
+    std::atomic<std::shared_ptr<const SurfaceGuideReference>> guideSurfaceReference_;
+    std::uint64_t guideSurfaceGeneration_{};
+    std::atomic<unsigned> focusDetailRequests_{0};
     std::atomic_uint32_t guideFeatureRegionX_{0};
     std::atomic_uint32_t guideFeatureRegionY_{0};
     std::atomic_uint32_t guideFeatureRegionWidth_{0};
@@ -597,6 +602,7 @@ private:
     std::int32_t autofocusMaximumPosition_{std::numeric_limits<std::int32_t>::max()};
     std::shared_ptr<AscomDeviceSession> autofocusSession_;
     FocusMetricGoal autofocusGoal_{FocusMetricGoal::Maximize};
+    int autofocusMetricMode_{};
     std::uint64_t autofocusRunGeneration_{};
     std::vector<std::int32_t> autofocusPositions_;
     std::vector<FocusSample> autofocusSamples_;
@@ -948,6 +954,7 @@ private:
     QLabel* automationStatus_{};
     QSpinBox* autofocusStep_{};
     QComboBox* autofocusFocuserSelector_{};
+    QComboBox* autofocusMetricSelector_{};
     QSpinBox* autofocusSettleMilliseconds_{};
     QDoubleSpinBox* autofocusReferenceTemperature_{};
     QDoubleSpinBox* autofocusCurrentTemperature_{};
