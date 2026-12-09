@@ -11,6 +11,32 @@ FFmpeg is required for UVC and network-video cameras. ASCOM device support uses
 the installed Windows COM drivers. Optional external executables are configured
 inside the application or QuickStart.
 
+### Player One SDK
+
+Player One cameras use `PlayerOneCamera.dll` from Camera SDK V3.11.0. The
+Phoenix filter wheel uses `PlayerOnePW.dll` from Filter Wheel SDK V1.2.3.
+
+The application searches these environment variables, `.tools\PlayerOne`, the
+executable directory, common astronomy application directories and PATH:
+
+- `PLANETCAPTURE_PLAYERONE_CAMERA_DLL` or `PLAYERONE_CAMERA_DLL`
+- `PLANETCAPTURE_PLAYERONE_WHEEL_DLL` or `PLAYERONE_WHEEL_DLL`
+- `PLANETCAPTURE_PLAYERONE_CAMERA_ROOT` with `lib\x64\PlayerOneCamera.dll`
+- `PLANETCAPTURE_PLAYERONE_WHEEL_ROOT` with `lib\x64\PlayerOnePW.dll`
+
+Example:
+
+```powershell
+$env:PLANETCAPTURE_PLAYERONE_CAMERA_ROOT = "C:\SDK\PlayerOneCamera"
+$env:PLANETCAPTURE_PLAYERONE_WHEEL_ROOT = "C:\SDK\PlayerOneFilterWheel"
+```
+
+Use this probe to list devices:
+
+```powershell
+cargo run -p planetcapture-app --bin playerone_probe
+```
+
 ## Build and test
 
 ```powershell
@@ -44,7 +70,7 @@ The release profile uses Fat LTO, one code-generation unit, symbol stripping
 and abort-on-panic to reduce executable size and compile dead code away. The
 embedded 9,087-item lunar catalog is stored as gzip data and expanded when the
 overlay first needs it. On the current Windows x64 build, the standalone desktop
-executable is 19,649,024 bytes (18.74 MiB).
+executable is 19,740,672 bytes (18.83 MiB).
 
 ## Run
 
@@ -59,6 +85,9 @@ unambiguous.
 
 The main application starts with the built-in simulator. Select real cameras or
 ASCOM devices from the visible top navigation.
+
+Player One cameras appear after selecting `检测 Player One`. Player One filter
+wheels are available in the `头号玩家滤镜轮` workspace.
 
 To expose only the local authenticated automation API:
 

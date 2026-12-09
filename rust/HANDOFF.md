@@ -6,8 +6,14 @@ Updated: 2026-12-09
 
 The current Rust build includes:
 
-- `eframe`/`egui_dock` capture workspace with simulator, ZWO, QHY and ToupTek
-  camera selection.
+- `eframe`/`egui_dock` capture workspace with simulator, ZWO, QHY, ToupTek and
+  Player One camera selection.
+- Player One Camera SDK V3.11.0 integration with continuous exposure, RAW8,
+  RAW16, RGB24, MONO8, ROI, binning, cooling, fan/heater, white balance,
+  sensor modes and dynamic SDK controls.
+- Player One Phoenix filter wheel SDK V1.2.3 integration with position
+  movement, aliases, focus offsets, one-way rotation, custom name and reset.
+  The active filter alias updates capture metadata automatically.
 - Schema-versioned settings and capture profiles, 48 naming tokens, output
   extension handling, path safety and duration/frame/byte stop limits.
 - Compatible SER v3, FITS sequence and uncompressed AVI writers plus AVI playback.
@@ -65,6 +71,9 @@ The current Rust build includes:
 - ZWO driver compiles through dynamic DLL loading; no ASI hardware attached.
 - QHY `qhyccd.dll` loaded and enumerated successfully with zero devices.
 - ToupTek driver compiles and uses pointer-free device snapshots.
+- Player One Camera V3.11.0 and Filter Wheel V1.2.3 DLLs load successfully
+  through their C ABI. No Player One hardware was attached for frame and
+  movement acceptance.
 - ASCOM Focuser discovery found eight registered drivers. OmniSim connection,
   property reads, `Move`, completion polling, worker responses and disconnect
   passed through the authenticated automation API.
@@ -96,7 +105,7 @@ The current Rust build includes:
 - Browser page, 24-layer overlay JSON, solar reference endpoint and lunar
   reference endpoint passed HTTP integration tests.
 - `ctest --test-dir build/ninja-release --output-on-failure` passed 4/4.
-- The regular workspace suite passes 133 tests. Five network tests are marked
+- The regular workspace suite passes 141 tests. Five network tests are marked
   ignored for normal offline runs and were executed explicitly against the live
   NOAA/Helioviewer, NASA SVS, JPL Horizons/CDS Sesame and CDS VizieR endpoints.
 
@@ -122,7 +131,7 @@ cargo build -p planetcapture-app --release
 
 The profile enables Fat LTO, a single code-generation unit, symbol stripping,
 no debug information and panic abort. The current Windows x64 release binary is
-19,649,024 bytes (18.74 MiB). Its embedded 9,087-item lunar catalog is gzip
+19,740,672 bytes (18.83 MiB). Its embedded 9,087-item lunar catalog is gzip
 compressed and decompressed on first use.
 
 For a runtime automation smoke:
@@ -148,6 +157,8 @@ cargo run -p planetcapture-app -- --automation-port 8650
 - `core/src/simulator.rs`
 - `core/src/ser.rs`
 - `core/src/ffmpeg_camera.rs`
+- `core/src/playerone_camera.rs`
+- `core/src/playerone_filter_wheel.rs`
 - `app/src/main.rs`
 - `app/src/calibration_workspace.rs`
 - `app/src/multi_camera_workspace.rs`
@@ -156,6 +167,7 @@ cargo run -p planetcapture-app -- --automation-port 8650
 - `app/src/lunar_reference.rs`
 - `app/src/mosaic_workspace.rs`
 - `app/src/telescope_workspace.rs`
+- `app/src/playerone_filter_wheel.rs`
 - `app/assets/preview_viewer.js`
 - `quickstart/src/`
 - `raw_frame_metrics/evidence/CORE_AB_REPORT.md`
@@ -169,6 +181,8 @@ hardware:
   forwarded to the configured HTTP-01 validation port.
 - Exercise live video from ZWO, QHY and ToupTek cameras, including disconnect,
   reconnect, cooling and vendor-control readback.
+- Exercise Player One camera frames, cooling and controls, plus Player One
+  filter-wheel movement, aliases and focus offsets on physical hardware.
 - Repair or replace the DaHeng UVC driver, which enumerates but cannot deliver a
   frame.
 - Accept ASCOM `AxisRates`, `MoveAxis`, pulse guiding and mosaic movement against

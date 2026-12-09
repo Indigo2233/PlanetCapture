@@ -10,9 +10,10 @@ hardware, third-party applications or an owned public network endpoint.
 | Area | Implementation | Verification |
 |---|---|---|
 | Capture formats | SER v3, FITS sequence, uncompressed AVI, playback and interrupted-SER repair | Unit and round-trip tests |
-| Camera path | Simulator, ZWO, QHY, ToupTek, DirectShow/UVC, RTSP/RTMPS/HTTP(S)/RTMP/HTTP-FLV | Driver builds and synthetic/network tests |
-| Vendor controls | Dynamic ZWO/QHY/ToupTek controls, auto modes, cooling, frame rate, bandwidth, balances and recovery | Unit tests and DLL enumeration |
+| Camera path | Simulator, ZWO, QHY, ToupTek, Player One, DirectShow/UVC, RTSP/RTMPS/HTTP(S)/RTMP/HTTP-FLV | Driver builds, SDK symbol probes and synthetic/network tests |
+| Vendor controls | Dynamic ZWO/QHY/ToupTek/Player One controls, auto modes, cooling, frame rate, bandwidth, balances and recovery | Unit tests and DLL enumeration |
 | ASCOM | Ten device classes, registry discovery, STA worker, methods/properties, `AxisRates`, bounded `MoveAxis`, pulse guide and emergency abort | OmniSim focuser acceptance and software tests |
+| Native filter wheel | Player One Phoenix wheel positions, aliases, focus offsets, one-way mode, custom name and reset through `PlayerOnePW.dll` | SDK V1.2.3 symbol probe; physical motion acceptance remains |
 | Capture workflow | Limits, markers, quality samples, pre-record buffer, live stack, calibration, frozen/ghost/difference modes | Unit and capture tests |
 | Automation | Original sequence grammar, blocks, triggers, retries, resume, scheduling, safety latch and local authenticated API | Parser, engine, API and fake-server tests |
 | Guiding | PHD2 JSON-RPC plus internal centroid/local-feature guiding, orientation projection and divergence protection | Synthetic integration tests |
@@ -32,6 +33,7 @@ hardware, third-party applications or an owned public network endpoint.
 |---|---|
 | Public trusted certificate | Need an owned public domain or IP, TCP 80 forwarding and acceptance of the CA terms |
 | ZWO/QHY/ToupTek live video and cooling | No attached camera delivers frames |
+| Player One live video, cooling and filter-wheel motion | SDK DLLs load, but no Player One hardware is attached |
 | UVC live video | DaHeng device enumerates but its driver fails to open |
 | ASCOM mount movement | No physical mount; OmniSim covers the software path |
 | Focuser, rotator, dome, switch, cover/calibrator, weather and safety devices | No physical devices |
@@ -42,7 +44,7 @@ hardware, third-party applications or an owned public network endpoint.
 
 ## Verification baseline
 
-- Rust unit/integration suite passes 133 regular tests across core, app,
+- Rust unit/integration suite passes 141 regular tests across core, app,
   QuickStart and raw-frame metrics. Five live-network tests were run separately.
 - `cargo clippy --workspace --all-targets -- -D warnings` passes.
 - C++ CTest passes 4/4.

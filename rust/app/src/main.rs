@@ -13,6 +13,7 @@ mod lunar_reference;
 mod mosaic_workspace;
 mod multi_camera_workspace;
 mod playback_workspace;
+mod playerone_filter_wheel;
 mod preview_stream;
 mod recovery_workspace;
 mod remote_api;
@@ -44,14 +45,15 @@ use planetcapture_core::{
     CameraDriverInfo, CameraSettings, CaptureEngine, CaptureLimitKind, CaptureLimits,
     CaptureProfile, CaptureStats, ComValue, DeviceProfile, FILE_NAME_TOKENS, FfmpegCameraDriver,
     FileNamingSettings, Frame, FrameAnalysis, MosaicAxisObservation, MosaicPulseAxis,
-    MosaicRateRange, NamingContext, OutputCaptureFormat, QhyDriver, RecordingStopReason,
-    RecordingSummary, SafetyAction, SequenceAction, SerMetadata, StorageBenchmarkResult,
-    StoragePreflightResult, ToupTekDriver, ZwoDriver, analyze_frame, benchmark_capture_storage,
-    calculate_auto_exposure, default_settings_path, frame_to_rgb_image, inspect_capture_target,
-    mosaic_may_use_axis_motion, mosaic_supported_axis_rate, recording_start_time_ticks,
-    redacted_path, write_diagnostics_json,
+    MosaicRateRange, NamingContext, OutputCaptureFormat, PlayerOneDriver, QhyDriver,
+    RecordingStopReason, RecordingSummary, SafetyAction, SequenceAction, SerMetadata,
+    StorageBenchmarkResult, StoragePreflightResult, ToupTekDriver, ZwoDriver, analyze_frame,
+    benchmark_capture_storage, calculate_auto_exposure, default_settings_path, frame_to_rgb_image,
+    inspect_capture_target, mosaic_may_use_axis_motion, mosaic_supported_axis_rate,
+    recording_start_time_ticks, redacted_path, write_diagnostics_json,
 };
 use playback_workspace::PlaybackWorkspace;
+use playerone_filter_wheel::PlayerOneFilterWheelPanel;
 use preview_stream::PreviewStreamUi;
 use recovery_workspace::RecoveryWorkspace;
 use remote_api::{ApiCommand, CommandResponse, RemoteApiUi};
@@ -130,6 +132,7 @@ enum AppTab {
     FileSettings,
     TelescopeProfiles,
     Devices,
+    PlayerOneWheel,
     Guiding,
     BuiltInGuiding,
     BodyOverlay,
@@ -159,6 +162,7 @@ impl AppTab {
             Self::FileSettings => "文件设置",
             Self::TelescopeProfiles => "望远镜配置",
             Self::Devices => "外设",
+            Self::PlayerOneWheel => "头号玩家滤镜轮",
             Self::Guiding => "PHD2",
             Self::BuiltInGuiding => "内置导星",
             Self::BodyOverlay => "天体标注",
@@ -188,6 +192,7 @@ impl AppTab {
             Self::FileSettings => "file-settings",
             Self::TelescopeProfiles => "telescope-profiles",
             Self::Devices => "devices",
+            Self::PlayerOneWheel => "playerone-filter-wheel",
             Self::Guiding => "guiding",
             Self::BuiltInGuiding => "built-in-guiding",
             Self::BodyOverlay => "body-overlay",
@@ -538,6 +543,7 @@ struct AppState {
     storage_benchmark_rx: Option<mpsc::Receiver<StorageBenchmarkResult>>,
     storage_benchmark_cancel: Arc<AtomicBool>,
     ascom_devices: AscomDeviceWorkspace,
+    playerone_filter_wheel: PlayerOneFilterWheelPanel,
     guiding: GuidingWorkspace,
     built_in_guiding: BuiltInGuidingPanel,
     body_overlay: BodyOverlayWorkspace,
@@ -677,6 +683,7 @@ impl AppState {
             storage_benchmark_rx: None,
             storage_benchmark_cancel: Arc::new(AtomicBool::new(false)),
             ascom_devices: AscomDeviceWorkspace::new(),
+            playerone_filter_wheel: PlayerOneFilterWheelPanel::default(),
             guiding: GuidingWorkspace::new(),
             built_in_guiding: BuiltInGuidingPanel::default(),
             body_overlay: BodyOverlayWorkspace::default(),
@@ -3030,6 +3037,35 @@ impl AppState {
         }
     }
 
+    fn detect_playerone_cameras(&mut self) {
+        match PlayerOneDriver::available_cameras() {
+            Ok(cameras) => {
+                for camera in cameras {
+                    if !self
+                        .available_cameras
+                        .iter()
+                        .any(|existing| existing.id == camera.id)
+                    {
+                        self.available_cameras.push(camera);
+                    }
+                }
+                let count = self
+                    .available_cameras
+                    .iter()
+                    .filter(|camera| camera.id.starts_with("playerone:"))
+                    .count();
+                self.camera_detection_message = if count == 0 {
+                    "未发现 Player One 相机".to_owned()
+                } else {
+                    format!("发现 {count} 台 Player One 相机")
+                };
+            }
+            Err(error) => {
+                self.camera_detection_message = format!("Player One 检测失败：{error}");
+            }
+        }
+    }
+
     fn detect_uvc_cameras(&mut self) {
         match FfmpegCameraDriver::available_uvc_cameras() {
             Ok(cameras) => {
@@ -3246,6 +3282,19 @@ impl AppState {
             };
             if let Err(error) = driver.connect(&selected) {
                 self.status = format!("QHY 连接失败：{error}");
+                return;
+            }
+            CaptureEngine::from_driver(Box::new(driver))
+        } else if selected.starts_with("playerone:") {
+            let mut driver = match PlayerOneDriver::detect() {
+                Ok(driver) => driver,
+                Err(error) => {
+                    self.status = format!("无法加载 Player One SDK：{error}");
+                    return;
+                }
+            };
+            if let Err(error) = driver.connect(&selected) {
+                self.status = format!("Player One 连接失败：{error}");
                 return;
             }
             CaptureEngine::from_driver(Box::new(driver))
@@ -3535,9 +3584,14 @@ impl PlanetCaptureApp {
     fn new(automation_port: Option<u16>) -> Self {
         let state = AppState::new(automation_port);
         let saved_layout = sanitize_dock_layout_json(&state.settings.dock_layout_json);
-        let dock_state = serde_json::from_str(&saved_layout)
+        let mut dock_state = serde_json::from_str(&saved_layout)
             .ok()
             .unwrap_or_else(default_dock_state);
+        if dock_state.find_tab(&AppTab::PlayerOneWheel).is_none() {
+            dock_state
+                .main_surface_mut()
+                .push_to_first_leaf(AppTab::PlayerOneWheel);
+        }
         let last_layout_json =
             sanitize_dock_layout_json(&serde_json::to_string(&dock_state).unwrap_or_default());
         Self {
@@ -3561,6 +3615,7 @@ fn default_dock_state() -> DockState<AppTab> {
             AppTab::FileSettings,
             AppTab::TelescopeProfiles,
             AppTab::Devices,
+            AppTab::PlayerOneWheel,
             AppTab::Guiding,
             AppTab::BuiltInGuiding,
             AppTab::BodyOverlay,
@@ -3595,6 +3650,13 @@ impl eframe::App for PlanetCaptureApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.state.solar_observing.tick(ui.ctx());
         self.state.lunar_reference.tick(ui.ctx());
+        self.state.playerone_filter_wheel.tick(ui.ctx());
+        if let Some(filter_name) = self.state.playerone_filter_wheel.metadata_filter_name()
+            && self.state.settings.capture_defaults.filter_name != filter_name
+        {
+            self.state.settings.capture_defaults.filter_name = filter_name;
+            self.state.save_settings_silent();
+        }
         self.state.refresh();
         let preview_tone = self.state.preview_stream.display_tone().clone();
         self.state.preview.update(
@@ -3618,6 +3680,7 @@ impl eframe::App for PlanetCaptureApp {
                         AppTab::FileSettings,
                         AppTab::TelescopeProfiles,
                         AppTab::Devices,
+                        AppTab::PlayerOneWheel,
                         AppTab::Guiding,
                         AppTab::BuiltInGuiding,
                         AppTab::BodyOverlay,
@@ -3722,6 +3785,7 @@ impl egui_dock::TabViewer for TabViewer<'_> {
             AppTab::FileSettings => file_settings_ui(ui, self.state),
             AppTab::TelescopeProfiles => self.state.telescope_workspace.ui(ui),
             AppTab::Devices => self.state.ascom_devices.ui(ui),
+            AppTab::PlayerOneWheel => self.state.playerone_filter_wheel.ui(ui),
             AppTab::Guiding => self.state.guiding.ui(ui),
             AppTab::BuiltInGuiding => self.state.built_in_guiding.ui(ui),
             AppTab::BodyOverlay => self.state.body_overlay.ui(ui),
@@ -3867,6 +3931,9 @@ fn capture_ui(ui: &mut egui::Ui, state: &mut AppState) {
         }
         if ui.button("检测 QHY").clicked() {
             state.detect_qhy_cameras();
+        }
+        if ui.button("检测 Player One").clicked() {
+            state.detect_playerone_cameras();
         }
         if ui.button("检测 UVC").clicked() {
             state.detect_uvc_cameras();

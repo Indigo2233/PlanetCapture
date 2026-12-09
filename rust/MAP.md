@@ -43,6 +43,7 @@ transit detector, PHD2, ASTAP and physical ASCOM equipment.
 | NET-002 | Browser/OBS preview and TLS | software-complete | HTTP/HTTPS MJPEG, ACME lifecycle, password sessions, visitor STF/curves/color modes, all 24 vector layers and reference endpoints |
 | CAM-001 | Multi-camera synchronization | software-complete | Independent engines, synchronized start/stop, rollback and per-camera outputs; real multi-device acceptance remains |
 | DRV-006 | UVC and network cameras | software-complete | FFmpeg DirectShow and RTSP/RTMPS/HTTP(S)/RTMP/HTTP-FLV raw-video path plus probe CLI |
+| DRV-007 | Player One camera and filter wheel | software-complete | Camera SDK V3.11.0 FFI, dynamic controls and Phoenix filter-wheel workspace; real hardware acceptance remains |
 | PROC-001 | QuickStart batch processor | software-complete | Pure Rust GUI, scanner, NTFS staging, AS4 session rewriting, transit batching, profile freeze, recovery, locks and JSON CLI |
 | PROC-002 | Solar, lunar and celestial reference data | software-complete | NOAA/Helioviewer, NASA Dial-A-Moon, VizieR stars, JPL satellites, caches and image registration |
 | UI-002 | Full workspace navigation, persistence and optics profiles | software-complete | Category navigation, persistent/reset dock layout, multi-camera previews, telescope profiles, QSettings migration and preview enhancements |

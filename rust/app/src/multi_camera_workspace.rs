@@ -7,8 +7,8 @@ use eframe::egui;
 use egui::{Color32, ColorImage, TextureHandle, TextureOptions};
 use planetcapture_core::{
     CameraDriver, CameraDriverInfo, CameraSettings, CaptureEngine, FfmpegCameraDriver,
-    FileNamingSettings, NamingContext, QhyDriver, RecordingSummary, SerMetadata, SimulatorSettings,
-    ToupTekDriver, ZwoDriver, frame_to_rgb_image, recording_start_time_ticks,
+    FileNamingSettings, NamingContext, PlayerOneDriver, QhyDriver, RecordingSummary, SerMetadata,
+    SimulatorSettings, ToupTekDriver, ZwoDriver, frame_to_rgb_image, recording_start_time_ticks,
 };
 
 struct SecondaryCamera {
@@ -460,6 +460,12 @@ fn build_engine(
         CaptureEngine::from_driver(Box::new(driver))
     } else if camera_id.starts_with("qhy:") {
         let mut driver = QhyDriver::detect().map_err(|error| error.to_string())?;
+        driver
+            .connect(camera_id)
+            .map_err(|error| error.to_string())?;
+        CaptureEngine::from_driver(Box::new(driver))
+    } else if camera_id.starts_with("playerone:") {
+        let mut driver = PlayerOneDriver::detect().map_err(|error| error.to_string())?;
         driver
             .connect(camera_id)
             .map_err(|error| error.to_string())?;

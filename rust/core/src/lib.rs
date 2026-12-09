@@ -21,6 +21,10 @@ mod network_policy;
 mod observing_assistant;
 mod phd2;
 mod plate_solver;
+#[cfg(windows)]
+mod playerone_camera;
+#[cfg(windows)]
+mod playerone_filter_wheel;
 mod preview_image;
 mod profile;
 mod qhy;
@@ -109,6 +113,13 @@ pub use plate_solver::{
     detect_external_mount_motion, estimate_plate_image_translation, parse_astap_result,
     parse_plate_solve3_result, project_equatorial_to_image,
     propagate_plate_solution_by_mount_delta, unproject_image_to_equatorial,
+};
+#[cfg(windows)]
+pub use playerone_camera::PlayerOneDriver;
+#[cfg(windows)]
+pub use playerone_filter_wheel::{
+    PlayerOneFilterSlot, PlayerOneFilterWheel, PlayerOneFilterWheelInfo, PlayerOneWheelError,
+    PlayerOneWheelState,
 };
 pub use preview_image::frame_to_rgb_image;
 pub use profile::{
